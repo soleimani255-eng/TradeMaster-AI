@@ -1,0 +1,576 @@
+
+package com.trademaster.demo
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.os.Bundle
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.view.Gravity
+import android.view.View
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import org.json.JSONArray
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.max
+import kotlin.math.min
+
+class MainActivity : Activity() {
+
+    private val appVersion = "0.7"
+    private val prefsName = "trademaster_history"
+    private val historyKey = "signals"
+
+    private lateinit var root: LinearLayout
+    private lateinit var content: LinearLayout
+
+    private val prices = listOf(
+        100.0, 101.0, 99.5, 102.0, 103.0,
+        102.5, 104.0, 105.0, 103.5, 106.0,
+        107.0, 106.5, 108.0, 109.0, 108.5,
+        110.0, 111.0, 109.5, 112.0, 113.0,
+        112.5, 114.0, 115.0, 114.0, 116.0,
+        117.0, 116.5, 118.0, 119.0, 120.0,
+        119.0, 121.0, 122.0, 121.5, 123.0,
+        124.0, 123.5, 125.0, 126.0, 127.0
+    )
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        showHome()
+    }
+
+    private fun setupScreen(title: String) {
+        root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.rgb(245, 247, 250))
+        }
+
+        val header = TextView(this).apply {
+            text = "TradeMaster AI  |  نسخه $appVersion\n$title"
+            textSize = 20f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            setPadding(12, 18, 12, 18)
+            setBackgroundColor(Color.rgb(20, 42, 75))
+        }
+
+        root.addView(
+            header,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        )
+
+        val scroll = ScrollView(this)
+        content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(14, 14, 14, 20)
+        }
+
+        scroll.addView(content)
+        root.addView(
+            scroll,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                0,
+                1f
+            )
+        )
+
+        val navigation = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(4, 6, 4, 6)
+            setBackgroundColor(Color.WHITE)
+        }
+
+        addNavButton(navigation, "خانه") { showHome() }
+        addNavButton(navigation, "سیگنال‌ها") { showSignals() }
+        addNavButton(navigation, "تاریخچه") { showHistory() }
+        addNavButton(navigation, "ریسک") { showRisk() }
+
+        root.addView(navigation)
+        setContentView(root)
+    }
+
+    private fun addNavButton(
+        parent: LinearLayout,
+        text: String,
+        action: () -> Unit
+    ) {
+        val button = Button(this).apply {
+            this.text = text
+            textSize = 11f
+            setOnClickListener { action() }
+        }
+
+        parent.addView(
+            button,
+            LinearLayout.LayoutParams(0, 48, 1f)
+        )
+    }
+
+    private fun showHome() {
+        setupScreen("داشبورد")
+
+        addCard("وضعیت سامانه", "سامانه در حالت آزمایشی فعال است.")
+        addCard("نسخه نرم‌افزار", "TradeMaster AI نسخه $appVersion")
+
+        addCard(
+            "قیمت نمونه",
+            "آخرین قیمت آزمایشی: ${formatPrice(prices.last())}"
+        )
+
+        addCard(
+            "نمودار قیمت",
+            "نمودار زیر بر اساس داده‌های نمونه رسم شده است."
+        )
+        content.addView(PriceChartView(prices))
+
+        addActionButton("شروع تحلیل هوشمند") {
+            showSignals()
+        }
+
+        addActionButton("مشاهده تاریخچه سیگنال‌ها") {
+            showHistory()
+        }
+
+        addActionButton("مدیریت ریسک") {
+            showRisk()
+        }
+
+        addActionButton("اندیکاتورهای تکنیکال") {
+            showTechnical()
+        }
+
+        addWarning(
+            "توجه: در این نسخه از قیمت‌های آزمایشی استفاده می‌شود؛ " +
+                "سیگنال‌ها توصیه معاملاتی یا داده زنده بازار نیستند."
+        )
+    }
+
+    private fun showSignals() {
+        setupScreen("تحلیل هوشمند")
+
+        val result = try {
+            SignalEngine.analyze(prices)
+        } catch (e: Exception) {
+            addCard("خطا در تحلیل", e.message ?: "تحلیل انجام نشد.")
+            return
+        }
+
+        val signalText = when (result.type) {
+            SignalType.BUY -> "خرید"
+            SignalType.SELL -> "فروش"
+            SignalType.HOLD -> "انتظار"
+        }
+
+        val signalColor = when (result.type) {
+            SignalType.BUY -> Color.rgb(20, 130, 75)
+            SignalType.SELL -> Color.rgb(190, 55, 55)
+            SignalType.HOLD -> Color.rgb(190, 130, 20)
+        }
+
+        val signalView = TextView(this).apply {
+            text = "سیگنال فعلی: $signalText\nامتیاز تحلیل: ${result.score} از 100"
+            textSize = 21f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            setPadding(12, 24, 12, 24)
+            setBackgroundColor(signalColor)
+        }
+        content.addView(signalView)
+
+        addCard("قیمت ورود", formatPrice(result.entryPrice))
+        addCard(
+            "حد ضرر",
+            result.stopLoss?.let { formatPrice(it) } ?: "تعیین نشده"
+        )
+        addCard(
+            "حد سود",
+            result.takeProfit?.let { formatPrice(it) } ?: "تعیین نشده"
+        )
+
+        addCard("RSI", String.format(Locale.US, "%.2f", result.rsi))
+        addCard("MACD", String.format(Locale.US, "%.4f", result.macd))
+        addCard(
+            "خط سیگنال MACD",
+            String.format(Locale.US, "%.4f", result.signalLine)
+        )
+
+        addCard(
+            "دلایل تحلیل",
+            result.reasons.joinToString("\n") { "• $it" }
+        )
+
+        saveSignal(result)
+
+        addActionButton("تحلیل مجدد") {
+            showSignals()
+        }
+
+        addActionButton("مشاهده تاریخچه") {
+            showHistory()
+        }
+
+        addWarning(
+            "این نتیجه صرفاً تحلیل داده‌های ساختگی است. " +
+                "هیچ سفارش واقعی ارسال نمی‌شود."
+        )
+    }
+
+    private fun showHistory() {
+        setupScreen("تاریخچه سیگنال‌ها")
+
+        val history = getHistory()
+
+        if (history.length() == 0) {
+            addCard("تاریخچه خالی است", "هنوز سیگنالی ثبت نشده است.")
+        } else {
+            for (i in history.length() - 1 downTo 0) {
+                val item = history.optJSONObject(i) ?: continue
+
+                val type = item.optString("type", "نامشخص")
+                val date = item.optString("date", "")
+                val price = item.optDouble("entry", 0.0)
+                val score = item.optInt("score", 0)
+
+                addCard(
+                    "سیگنال ${history.length() - i}",
+                    "نوع: $type\n" +
+                        "قیمت ورود: ${formatPrice(price)}\n" +
+                        "امتیاز: $score\n" +
+                        "زمان ثبت: $date"
+                )
+            }
+        }
+
+        addActionButton("پاک کردن تمام تاریخچه") {
+            confirmClearHistory()
+        }
+
+        addActionButton("بازگشت به خانه") {
+            showHome()
+        }
+    }
+
+    private fun saveSignal(result: SignalResult) {
+        val history = getHistory()
+
+        val item = JSONObject().apply {
+            put("type", result.type.name)
+            put("score", result.score)
+            put("entry", result.entryPrice)
+            put("date", SimpleDateFormat(
+                "yyyy/MM/dd - HH:mm:ss",
+                Locale.getDefault()
+            ).format(Date()))
+        }
+
+        history.put(item)
+
+        while (history.length() > 100) {
+            history.remove(0)
+        }
+
+        getSharedPreferences(prefsName, MODE_PRIVATE)
+            .edit()
+            .putString(historyKey, history.toString())
+            .apply()
+    }
+
+    private fun getHistory(): JSONArray {
+        val saved = getSharedPreferences(prefsName, MODE_PRIVATE)
+            .getString(historyKey, "[]")
+
+        return try {
+            JSONArray(saved)
+        } catch (e: Exception) {
+            JSONArray()
+        }
+    }
+
+    private fun confirmClearHistory() {
+        AlertDialog.Builder(this)
+            .setTitle("پاک کردن تاریخچه")
+            .setMessage("آیا از حذف تمام سیگنال‌های ذخیره‌شده مطمئن هستید؟")
+            .setPositiveButton("بله") { _, _ ->
+                getSharedPreferences(prefsName, MODE_PRIVATE)
+                    .edit()
+                    .remove(historyKey)
+                    .apply()
+                showHistory()
+            }
+            .setNegativeButton("انصراف", null)
+            .show()
+    }
+
+    private fun showRisk() {
+        setupScreen("مدیریت ریسک")
+
+        addCard(
+            "مدیریت سرمایه",
+            "پیش از هر معامله باید میزان سرمایه و ریسک مجاز مشخص شود."
+        )
+
+        addCard(
+            "ریسک پیشنهادی آموزشی",
+            "ریسک نمونه هر معامله: حداکثر ۱ درصد سرمایه"
+        )
+
+        addCard(
+            "حد زیان روزانه",
+            "برای نسخه‌های عملیاتی باید سقف زیان روزانه تعریف شود."
+        )
+
+        addCard(
+            "کنترل معاملات",
+            "تعداد معاملات هم‌زمان و حداکثر سرمایه درگیر باید محدود شود."
+        )
+
+        addWarning(
+            "این بخش فعلاً آموزشی است و هنوز به حساب معاملاتی متصل نیست."
+        )
+    }
+
+    private fun showTechnical() {
+        setupScreen("اندیکاتورهای تکنیکال")
+
+        val rsiValues =
+            TechnicalIndicators.calculateRsi(prices, 14)
+
+        val macdData =
+            TechnicalIndicators.calculateMacd(prices)
+
+        addCard(
+            "RSI",
+            String.format(Locale.US, "%.2f", rsiValues.last())
+        )
+
+        addCard(
+            "MACD",
+            String.format(Locale.US, "%.4f", macdData.first.last())
+        )
+
+        addCard(
+            "خط سیگنال",
+            String.format(Locale.US, "%.4f", macdData.second.last())
+        )
+
+        addCard(
+            "توضیح",
+            "RSI برای بررسی قدرت حرکت قیمت و MACD برای بررسی " +
+                "روند و شتاب حرکت استفاده می‌شود."
+        )
+
+        content.addView(
+            IndicatorChartView(rsiValues, "نمودار RSI")
+        )
+
+        content.addView(
+            IndicatorChartView(macdData.first, "نمودار MACD")
+        )
+    }
+
+    private fun addCard(title: String, message: String) {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(16, 14, 16, 14)
+            setBackgroundColor(Color.WHITE)
+        }
+
+        val heading = TextView(this).apply {
+            text = title
+            textSize = 17f
+            setTextColor(Color.rgb(25, 55, 90))
+        }
+
+        val body = TextView(this).apply {
+            text = message
+            textSize = 14f
+            setTextColor(Color.rgb(55, 65, 75))
+            setPadding(0, 8, 0, 0)
+        }
+
+        card.addView(heading)
+        card.addView(body)
+
+        val params = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+        params.setMargins(0, 0, 0, 12)
+        content.addView(card, params)
+    }
+
+    private fun addWarning(message: String) {
+        val warning = TextView(this).apply {
+            text = message
+            textSize = 13f
+            setTextColor(Color.rgb(130, 75, 10))
+            setPadding(12, 14, 12, 14)
+            setBackgroundColor(Color.rgb(255, 242, 215))
+        }
+
+        val params = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+        params.setMargins(0, 8, 0, 12)
+        content.addView(warning, params)
+    }
+
+    private fun addActionButton(
+        text: String,
+        action: () -> Unit
+    ) {
+        val button = Button(this).apply {
+            this.text = text
+            setOnClickListener { action() }
+        }
+
+        val params = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+        params.setMargins(0, 4, 0, 8)
+        content.addView(button, params)
+    }
+
+    private fun formatPrice(value: Double): String {
+        return String.format(Locale.US, "%.2f", value)
+    }
+
+    private inner class PriceChartView(
+        private val values: List<Double>
+    ) : View(this@MainActivity) {
+
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+        init {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                220.dp()
+            )
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+
+            val w = width.toFloat()
+            val h = height.toFloat()
+
+            canvas.drawColor(Color.WHITE)
+
+            if (values.size < 2) return
+
+            val minValue = values.minOrNull() ?: return
+            val maxValue = values.maxOrNull() ?: return
+            val range = max(maxValue - minValue, 0.0001)
+
+            val left = 20f
+            val right = w - 20f
+            val top = 20f
+            val bottom = h - 20f
+
+            paint.color = Color.LTGRAY
+            paint.strokeWidth = 1f
+
+            for (i in 0..3) {
+                val y = top + (bottom - top) * i / 3f
+                canvas.drawLine(left, y, right, y, paint)
+            }
+
+            val path = Path()
+
+            values.forEachIndexed { index, value ->
+                val x = left +
+                    (right - left) * index / (values.size - 1).toFloat()
+
+                val y = bottom -
+                    ((value - minValue) / range).toFloat() *
+                    (bottom - top)
+
+                if (index == 0) path.moveTo(x, y)
+                else path.lineTo(x, y)
+            }
+
+            paint.color = Color.rgb(20, 115, 190)
+            paint.strokeWidth = 4f
+            paint.style = Paint.Style.STROKE
+            canvas.drawPath(path, paint)
+            paint.style = Paint.Style.FILL
+        }
+    }
+
+    private inner class IndicatorChartView(
+        private val values: List<Double>,
+        private val chartTitle: String
+    ) : View(this@MainActivity) {
+
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+        init {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                180.dp()
+            )
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+
+            val w = width.toFloat()
+            val h = height.toFloat()
+
+            canvas.drawColor(Color.WHITE)
+
+            paint.color = Color.rgb(30, 55, 85)
+            paint.textSize = 28f
+            canvas.drawText(chartTitle, 16f, 30f, paint)
+
+            if (values.size < 2) return
+
+            val minValue = values.minOrNull() ?: return
+            val maxValue = values.maxOrNull() ?: return
+            val range = max(maxValue - minValue, 0.0001)
+
+            val left = 20f
+            val right = w - 20f
+            val top = 48f
+            val bottom = h - 15f
+
+            val path = Path()
+
+            values.forEachIndexed { index, value ->
+                val x = left +
+                    (right - left) * index / (values.size - 1).toFloat()
+
+                val y = bottom -
+                    ((value - minValue) / range).toFloat() *
+                    (bottom - top)
+
+                if (index == 0) path.moveTo(x, y)
+                else path.lineTo(x, y)
+            }
+
+            paint.color = Color.rgb(220, 130, 35)
+            paint.strokeWidth = 3f
+            paint.style = Paint.Style.STROKE
+            canvas.drawPath(path, paint)
+            paint.style = Paint.Style.FILL
+        }
+    }
+
+    private fun Int.dp(): Int {
+        return (this * resources.displayMetrics.density).toInt()
+    }
+}
