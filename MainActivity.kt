@@ -11,7 +11,6 @@ import android.view.Gravity
 import android.view.View
 import android.widget.*
 import kotlin.math.max
-import kotlin.math.min
 import kotlin.math.sin
 
 class MainActivity : Activity() {
@@ -29,7 +28,7 @@ class MainActivity : Activity() {
         val page = layout()
 
         page.addView(label("TradeMaster AI", 28f, navy, true))
-        page.addView(label("نسخه آزمایشی ۰٫۴ | سامانه هوشمند معاملات", 15f, Color.DKGRAY))
+        page.addView(label("نسخه آزمایشی ۰٫۵ | موتور هوشمند سیگنال", 15f, Color.DKGRAY))
         page.addView(gap())
 
         addCard(page, "وضعیت سامانه",
@@ -67,15 +66,8 @@ class MainActivity : Activity() {
         }
 
         addCard(page, "سیگنال‌های هوشمند",
-            "مشاهده تحلیل‌های آزمایشی", teal) {
-            showDetail(
-                "سیگنال‌های هوشمند",
-                "EUR/USD\n" +
-                "تحلیل نمونه: روند خنثی\n\n" +
-                "بورس ایران\n" +
-                "تحلیل نمونه: نیازمند بررسی\n\n" +
-                "هیچ‌کدام از این موارد توصیه معاملاتی نیستند."
-            )
+            "تحلیل خودکار و تولید سیگنال آزمایشی", teal) {
+            showSignals()
         }
 
         addCard(page, "تحلیل تکنیکال",
@@ -93,7 +85,7 @@ class MainActivity : Activity() {
 
         page.addView(label(
             "تمام اطلاعات این نسخه آزمایشی هستند. " +
-            "معامله واقعی و اتصال به بروکر غیرفعال است.",
+            "اتصال زنده و معامله واقعی غیرفعال است.",
             13f,
             Color.DKGRAY
         ))
@@ -110,6 +102,167 @@ class MainActivity : Activity() {
         page.addView(gap())
         page.addView(label(description, 18f, Color.DKGRAY))
         page.addView(gap())
+
+        addButton(page, "بازگشت به صفحه اصلی") {
+            showHome()
+        }
+
+        setContentView(ScrollView(this).apply {
+            addView(page)
+        })
+    }
+
+    // موتور تولید سیگنال
+    private fun showSignals() {
+        val page = layout()
+
+        page.addView(label(
+            "سیگنال‌های هوشمند",
+            25f,
+            navy,
+            true
+        ))
+
+        page.addView(label(
+            "تحلیل آزمایشی نماد EUR/USD",
+            15f,
+            Color.DKGRAY
+        ))
+
+        page.addView(gap())
+
+        val prices = demoPrices()
+        val result = SignalEngine.analyze(prices)
+
+        val signalTitle = when (result.type) {
+            SignalType.BUY -> "سیگنال خرید"
+            SignalType.SELL -> "سیگنال فروش"
+            SignalType.HOLD -> "انتظار برای فرصت مناسب"
+        }
+
+        val signalColor = when (result.type) {
+            SignalType.BUY -> Color.rgb(20, 130, 75)
+            SignalType.SELL -> Color.rgb(190, 55, 55)
+            SignalType.HOLD -> Color.rgb(180, 120, 20)
+        }
+
+        page.addView(label(
+            signalTitle,
+            24f,
+            signalColor,
+            true
+        ))
+
+        page.addView(label(
+            "امتیاز سیگنال: ${result.score} از ۱۰۰",
+            18f,
+            navy,
+            true
+        ))
+
+        page.addView(label(
+            "این امتیاز، امتیاز قواعد تحلیلی است و احتمال موفقیت معامله نیست.",
+            13f,
+            Color.DKGRAY
+        ))
+
+        page.addView(gap())
+
+        page.addView(label(
+            "اطلاعات تحلیل",
+            20f,
+            teal,
+            true
+        ))
+
+        page.addView(label(
+            "قیمت ورود پیشنهادی: %.5f".format(result.entryPrice),
+            16f,
+            Color.DKGRAY
+        ))
+
+        page.addView(label(
+            "RSI: %.2f".format(result.rsi),
+            16f,
+            Color.DKGRAY
+        ))
+
+        page.addView(label(
+            "MACD: %.5f".format(result.macd),
+            16f,
+            Color.DKGRAY
+        ))
+
+        page.addView(label(
+            "خط سیگنال MACD: %.5f".format(result.signalLine),
+            16f,
+            Color.DKGRAY
+        ))
+
+        page.addView(gap())
+
+        page.addView(label(
+            "مدیریت معامله پیشنهادی",
+            20f,
+            teal,
+            true
+        ))
+
+        if (result.stopLoss != null &&
+            result.takeProfit != null) {
+
+            page.addView(label(
+                "حد ضرر نمونه: %.5f".format(result.stopLoss),
+                16f,
+                Color.rgb(190, 55, 55)
+            ))
+
+            page.addView(label(
+                "حد سود نمونه: %.5f".format(result.takeProfit),
+                16f,
+                Color.rgb(20, 130, 75)
+            ))
+
+        } else {
+            page.addView(label(
+                "به دلیل تأیید نشدن شرایط ورود، حد ضرر و حد سود تعیین نشده است.",
+                15f,
+                Color.DKGRAY
+            ))
+        }
+
+        page.addView(gap())
+
+        page.addView(label(
+            "دلایل تحلیل",
+            20f,
+            teal,
+            true
+        ))
+
+        result.reasons.forEachIndexed { index, reason ->
+            page.addView(label(
+                "${index + 1}. $reason",
+                15f,
+                Color.DKGRAY
+            ))
+        }
+
+        page.addView(gap())
+
+        page.addView(label(
+            "توجه: این تحلیل با داده‌های ساختگی انجام شده است. " +
+            "امتیاز سیگنال تضمین سود یا احتمال موفقیت نیست. " +
+            "هیچ سفارش واقعی ارسال نمی‌شود.",
+            13f,
+            Color.rgb(160, 90, 20)
+        ))
+
+        page.addView(gap())
+
+        addButton(page, "تحلیل مجدد") {
+            showSignals()
+        }
 
         addButton(page, "بازگشت به صفحه اصلی") {
             showHome()
@@ -202,7 +355,6 @@ class MainActivity : Activity() {
         page.addView(label("نمودار قیمت", 19f, teal, true))
         page.addView(LineChartView(prices, teal, 190))
 
-        // محاسبه RSI از فایل مستقل
         val rsiValues =
             TechnicalIndicators.calculateRsi(prices, 14)
 
@@ -234,7 +386,6 @@ class MainActivity : Activity() {
             )
         )
 
-        // محاسبه MACD از فایل مستقل
         val macd =
             TechnicalIndicators.calculateMacd(prices)
 
@@ -277,8 +428,7 @@ class MainActivity : Activity() {
         ))
 
         page.addView(label(
-            "تمام داده‌ها ساختگی و صرفاً برای آزمایش رابط کاربری هستند؛ " +
-            "این بخش سیگنال معاملاتی واقعی تولید نمی‌کند.",
+            "تمام داده‌ها ساختگی و صرفاً برای آزمایش رابط کاربری هستند.",
             13f,
             Color.rgb(160, 90, 20)
         ))
