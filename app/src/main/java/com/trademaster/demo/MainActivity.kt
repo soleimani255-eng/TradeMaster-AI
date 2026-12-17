@@ -20,11 +20,10 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.max
-import kotlin.math.min
 
 class MainActivity : Activity() {
 
-    private val appVersion = "0.7"
+    private val appVersion = "0.8"
     private val prefsName = "trademaster_history"
     private val historyKey = "signals"
 
@@ -54,7 +53,7 @@ class MainActivity : Activity() {
         }
 
         val header = TextView(this).apply {
-            text = "TradeMaster AI  |  نسخه $appVersion\n$title"
+            text = "TradeMaster AI | نسخه $appVersion\n$title"
             textSize = 20f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
@@ -71,12 +70,14 @@ class MainActivity : Activity() {
         )
 
         val scroll = ScrollView(this)
+
         content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(14, 14, 14, 20)
         }
 
         scroll.addView(content)
+
         root.addView(
             scroll,
             LinearLayout.LayoutParams(
@@ -131,8 +132,9 @@ class MainActivity : Activity() {
 
         addCard(
             "نمودار قیمت",
-            "نمودار زیر بر اساس داده‌های نمونه رسم شده است."
+            "نمودار بر اساس داده‌های نمونه رسم شده است."
         )
+
         content.addView(PriceChartView(prices))
 
         addActionButton("شروع تحلیل هوشمند") {
@@ -153,7 +155,7 @@ class MainActivity : Activity() {
 
         addWarning(
             "توجه: در این نسخه از قیمت‌های آزمایشی استفاده می‌شود؛ " +
-                "سیگنال‌ها توصیه معاملاتی یا داده زنده بازار نیستند."
+                "سیگنال‌ها داده زنده بازار یا توصیه معاملاتی نیستند."
         )
     }
 
@@ -164,6 +166,9 @@ class MainActivity : Activity() {
             SignalEngine.analyze(prices)
         } catch (e: Exception) {
             addCard("خطا در تحلیل", e.message ?: "تحلیل انجام نشد.")
+            addActionButton("بازگشت به صفحه اصلی") {
+                showHome()
+            }
             return
         }
 
@@ -187,20 +192,31 @@ class MainActivity : Activity() {
             setPadding(12, 24, 12, 24)
             setBackgroundColor(signalColor)
         }
+
         content.addView(signalView)
 
         addCard("قیمت ورود", formatPrice(result.entryPrice))
+
         addCard(
             "حد ضرر",
             result.stopLoss?.let { formatPrice(it) } ?: "تعیین نشده"
         )
+
         addCard(
             "حد سود",
             result.takeProfit?.let { formatPrice(it) } ?: "تعیین نشده"
         )
 
-        addCard("RSI", String.format(Locale.US, "%.2f", result.rsi))
-        addCard("MACD", String.format(Locale.US, "%.4f", result.macd))
+        addCard(
+            "RSI",
+            String.format(Locale.US, "%.2f", result.rsi)
+        )
+
+        addCard(
+            "MACD",
+            String.format(Locale.US, "%.4f", result.macd)
+        )
+
         addCard(
             "خط سیگنال MACD",
             String.format(Locale.US, "%.4f", result.signalLine)
@@ -219,6 +235,10 @@ class MainActivity : Activity() {
 
         addActionButton("مشاهده تاریخچه") {
             showHistory()
+        }
+
+        addActionButton("بازگشت به صفحه اصلی") {
+            showHome()
         }
 
         addWarning(
@@ -257,7 +277,7 @@ class MainActivity : Activity() {
             confirmClearHistory()
         }
 
-        addActionButton("بازگشت به خانه") {
+        addActionButton("بازگشت به صفحه اصلی") {
             showHome()
         }
     }
@@ -269,10 +289,13 @@ class MainActivity : Activity() {
             put("type", result.type.name)
             put("score", result.score)
             put("entry", result.entryPrice)
-            put("date", SimpleDateFormat(
-                "yyyy/MM/dd - HH:mm:ss",
-                Locale.getDefault()
-            ).format(Date()))
+            put(
+                "date",
+                SimpleDateFormat(
+                    "yyyy/MM/dd - HH:mm:ss",
+                    Locale.getDefault()
+                ).format(Date())
+            )
         }
 
         history.put(item)
@@ -301,12 +324,15 @@ class MainActivity : Activity() {
     private fun confirmClearHistory() {
         AlertDialog.Builder(this)
             .setTitle("پاک کردن تاریخچه")
-            .setMessage("آیا از حذف تمام سیگنال‌های ذخیره‌شده مطمئن هستید؟")
+            .setMessage(
+                "آیا از حذف تمام سیگنال‌های ذخیره‌شده مطمئن هستید؟"
+            )
             .setPositiveButton("بله") { _, _ ->
                 getSharedPreferences(prefsName, MODE_PRIVATE)
                     .edit()
                     .remove(historyKey)
                     .apply()
+
                 showHistory()
             }
             .setNegativeButton("انصراف", null)
@@ -339,6 +365,11 @@ class MainActivity : Activity() {
         addWarning(
             "این بخش فعلاً آموزشی است و هنوز به حساب معاملاتی متصل نیست."
         )
+
+        // دکمه بازگشت به صفحه اصلی
+        addActionButton("بازگشت به صفحه اصلی") {
+            showHome()
+        }
     }
 
     private fun showTechnical() {
@@ -378,6 +409,11 @@ class MainActivity : Activity() {
         content.addView(
             IndicatorChartView(macdData.first, "نمودار MACD")
         )
+
+        // دکمه بازگشت به صفحه اصلی
+        addActionButton("بازگشت به صفحه اصلی") {
+            showHome()
+        }
     }
 
     private fun addCard(title: String, message: String) {
@@ -407,6 +443,7 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
         )
+
         params.setMargins(0, 0, 0, 12)
         content.addView(card, params)
     }
@@ -424,6 +461,7 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
         )
+
         params.setMargins(0, 8, 0, 12)
         content.addView(warning, params)
     }
@@ -441,6 +479,7 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
         )
+
         params.setMargins(0, 4, 0, 8)
         content.addView(button, params)
     }
@@ -499,14 +538,19 @@ class MainActivity : Activity() {
                     ((value - minValue) / range).toFloat() *
                     (bottom - top)
 
-                if (index == 0) path.moveTo(x, y)
-                else path.lineTo(x, y)
+                if (index == 0) {
+                    path.moveTo(x, y)
+                } else {
+                    path.lineTo(x, y)
+                }
             }
 
             paint.color = Color.rgb(20, 115, 190)
             paint.strokeWidth = 4f
             paint.style = Paint.Style.STROKE
+
             canvas.drawPath(path, paint)
+
             paint.style = Paint.Style.FILL
         }
     }
@@ -535,6 +579,7 @@ class MainActivity : Activity() {
 
             paint.color = Color.rgb(30, 55, 85)
             paint.textSize = 28f
+
             canvas.drawText(chartTitle, 16f, 30f, paint)
 
             if (values.size < 2) return
@@ -558,19 +603,26 @@ class MainActivity : Activity() {
                     ((value - minValue) / range).toFloat() *
                     (bottom - top)
 
-                if (index == 0) path.moveTo(x, y)
-                else path.lineTo(x, y)
+                if (index == 0) {
+                    path.moveTo(x, y)
+                } else {
+                    path.lineTo(x, y)
+                }
             }
 
             paint.color = Color.rgb(220, 130, 35)
             paint.strokeWidth = 3f
             paint.style = Paint.Style.STROKE
+
             canvas.drawPath(path, paint)
+
             paint.style = Paint.Style.FILL
         }
     }
 
     private fun Int.dp(): Int {
-        return (this * resources.displayMetrics.density).toInt()
+        return (
+            this * resources.displayMetrics.density
+        ).toInt()
     }
 }
