@@ -31,35 +31,52 @@ jobs:
           mkdir -p build_project
           unzip -o TradeMaster-AI-source.zip -d build_project
 
-      - name: Locate Gradle project
+      - name: Locate Android project
         run: |
-          PROJECT_DIR=$(find build_project -type f -name settings.gradle -o -name settings.gradle.kts | head -n 1 | xargs -r dirname)
+          PROJECT_DIR=$(find build_project -type f \( -name settings.gradle -o -name settings.gradle.kts \) | head -n 1 | xargs -r dirname)
 
           if [ -z "$PROJECT_DIR" ]; then
-            echo "Gradle settings file not found in ZIP"
+            echo "ERROR: settings.gradle not found"
             exit 1
           fi
 
           if [ ! -f "$PROJECT_DIR/app/build.gradle" ] && [ ! -f "$PROJECT_DIR/app/build.gradle.kts" ]; then
-            echo "Android app Gradle file not found"
+            echo "ERROR: app Gradle file not found"
             find "$PROJECT_DIR" -maxdepth 4 -type f
             exit 1
           fi
 
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-          echo "Project found: $PROJECT_DIR"
+          echo "Android project: $PROJECT_DIR"
 
-      - name: Copy latest Kotlin source files
+      - name: Copy latest Kotlin files
         run: |
           SOURCE_DIR="app/src/main/java/com/trademaster/demo"
           TARGET_DIR="$PROJECT_DIR/app/src/main/java/com/trademaster/demo"
 
-          test -f "$SOURCE_DIR/MainActivity.kt"
           mkdir -p "$TARGET_DIR"
-          cp -a "$SOURCE_DIR/." "$TARGET_DIR/"
 
-          echo "Latest Kotlin files copied:"
-          ls -la "$TARGET_DIR"
+          if [ ! -f "MainActivity.kt" ]; then
+            echo "ERROR: MainActivity.kt not found in repository root"
+            exit 1
+          fi
+
+          if [ ! -f "$SOURCE_DIR/SignalEngine.kt" ]; then
+            echo "ERROR: SignalEngine.kt not found"
+            exit 1
+          fi
+
+          if [ ! -f "$SOURCE_DIR/TechnicalIndicators.kt" ]; then
+            echo "ERROR: TechnicalIndicators.kt not found"
+            exit 1
+          fi
+
+          cp MainActivity.kt "$TARGET_DIR/MainActivity.kt"
+          cp "$SOURCE_DIR/SignalEngine.kt" "$TARGET_DIR/SignalEngine.kt"
+          cp "$SOURCE_DIR/TechnicalIndicators.kt" "$TARGET_DIR/TechnicalIndicators.kt"
+
+          echo "Latest source files:"
+          ls -l "$TARGET_DIR"
 
       - name: Build debug APK
         run: |
