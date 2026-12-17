@@ -26,7 +26,7 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name:       - name: Inspect project structure
+      - name: Inspect project structure
         run: |
           echo "CURRENT DIRECTORY:"
           pwd
