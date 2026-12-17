@@ -36,16 +36,17 @@ jobs:
           PROJECT_DIR=$(find build_project -type f \( -name settings.gradle -o -name settings.gradle.kts \) | head -n 1 | xargs -r dirname)
 
           if [ -z "$PROJECT_DIR" ]; then
-            echo "ERROR: Gradle project not found"
+            echo "ERROR: settings.gradle not found"
             exit 1
           fi
 
-          if [ ! -f "$PROJECT_DIR/app/build.gradle" ] && [ ! -f "$PROJECT_DIR/app/build.gradle.kts" ]; then
-            echo "ERROR: app Gradle file not found"
+          if [ ! -f "$PROJECT_DIR/app/build.gradle" ]; then
+            echo "ERROR: app/build.gradle not found"
             exit 1
           fi
 
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Android project: $PROJECT_DIR"
 
       - name: Copy latest Kotlin files
         run: |
@@ -54,13 +55,17 @@ jobs:
 
           mkdir -p "$TARGET_DIR"
 
-          test -f MainActivity.kt
+          test -f "$SOURCE_DIR/MainActivity.kt"
           test -f "$SOURCE_DIR/SignalEngine.kt"
           test -f "$SOURCE_DIR/TechnicalIndicators.kt"
 
-          cp MainActivity.kt "$TARGET_DIR/MainActivity.kt"
+          cp "$SOURCE_DIR/MainActivity.kt" "$TARGET_DIR/MainActivity.kt"
           cp "$SOURCE_DIR/SignalEngine.kt" "$TARGET_DIR/SignalEngine.kt"
           cp "$SOURCE_DIR/TechnicalIndicators.kt" "$TARGET_DIR/TechnicalIndicators.kt"
+
+          find "$PROJECT_DIR/app/src/main/java" -name "MainActivity-updated.kt" -delete
+
+          echo "Kotlin files copied successfully."
 
       - name: Configure JVM targets
         run: |
@@ -71,17 +76,16 @@ jobs:
           import re
 
           p = Path("app/build.gradle")
-          if not p.exists():
-              raise SystemExit("app/build.gradle not found")
-
           s = p.read_text()
 
-          block = """
+          compile_block = """
               compileOptions {
                   sourceCompatibility JavaVersion.VERSION_17
                   targetCompatibility JavaVersion.VERSION_17
               }
+          """
 
+          kotlin_block = """
               kotlinOptions {
                   jvmTarget = '17'
               }
@@ -90,33 +94,24 @@ jobs:
           if "compileOptions" in s:
               s = re.sub(
                   r'compileOptions\s*\{[^}]*\}',
-                  """compileOptions {
-                      sourceCompatibility JavaVersion.VERSION_17
-                      targetCompatibility JavaVersion.VERSION_17
-                  }""",
+                  compile_block,
                   s,
                   count=1
               )
           else:
               pos = s.rfind("}")
-              s = s[:pos] + "\n" + block + "\n" + s[pos:]
+              s = s[:pos] + compile_block + s[pos:]
 
           if "kotlinOptions" in s:
               s = re.sub(
                   r'kotlinOptions\s*\{[^}]*\}',
-                  """kotlinOptions {
-                      jvmTarget = '17'
-                  }""",
+                  kotlin_block,
                   s,
                   count=1
               )
           else:
               pos = s.rfind("}")
-              s = s[:pos] + """
-              kotlinOptions {
-                  jvmTarget = '17'
-              }
-          """ + s[pos:]
+              s = s[:pos] + kotlin_block + s[pos:]
 
           p.write_text(s)
           PY
@@ -129,7 +124,7 @@ jobs:
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: TradeMaster-AI-Demo-APK
+          name: TradeMaster-AI-v0.7
           path: build_project/**/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           
