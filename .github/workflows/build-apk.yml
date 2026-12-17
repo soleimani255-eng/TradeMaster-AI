@@ -28,7 +28,12 @@ jobs:
 
       - name: Unpack Android project
         run: unzip -o TradeMaster-AI-source.zip -d .
-
+      - name: Fix project folder structure
+        run: |
+          PROJECT_DIR=$(find . -name settings.gradle -type f | head -n 1 | xargs dirname)
+          if [ "$PROJECT_DIR" != "." ]; then
+            cp -a "$PROJECT_DIR"/. .
+          fi
       - name: Fix Java and Kotlin targets
         run: |
           python3 - <<'PY'
