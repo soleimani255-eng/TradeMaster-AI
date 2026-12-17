@@ -26,54 +26,43 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Locate Android project
+      - name: Extract Android project
         run: |
-          echo "Repository files:"
-          find . -maxdepth 6 -type f | head -200
+          mkdir -p build_project
+          unzip -o TradeMaster-AI-source.zip -d build_project
 
-          PROJECT_DIR=$(find . -type f -name settings.gradle -not -path '*/.gradle/*' | head -n 1 | xargs -r dirname)
+      - name: Locate Gradle project
+        run: |
+          PROJECT_DIR=$(find build_project -type f -name settings.gradle -o -name settings.gradle.kts | head -n 1 | xargs -r dirname)
 
           if [ -z "$PROJECT_DIR" ]; then
-            echo "settings.gradle not found"
+            echo "Gradle settings file not found in ZIP"
             exit 1
           fi
 
-          echo "Project directory: $PROJECT_DIR"
-          echo "$PROJECT_DIR" > project_path.txt
+          if [ ! -f "$PROJECT_DIR/app/build.gradle" ] && [ ! -f "$PROJECT_DIR/app/build.gradle.kts" ]; then
+            echo "Android app Gradle file not found"
+            find "$PROJECT_DIR" -maxdepth 4 -type f
+            exit 1
+          fi
 
-      - name: Configure Android project
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Project found: $PROJECT_DIR"
+
+      - name: Copy latest Kotlin source files
         run: |
-          PROJECT_DIR=$(cat project_path.txt)
-          cd "$PROJECT_DIR"
+          SOURCE_DIR="app/src/main/java/com/trademaster/demo"
+          TARGET_DIR="$PROJECT_DIR/app/src/main/java/com/trademaster/demo"
 
-          python3 - <<'PY'
-          from pathlib import Path
+          test -f "$SOURCE_DIR/MainActivity.kt"
+          mkdir -p "$TARGET_DIR"
+          cp -a "$SOURCE_DIR/." "$TARGET_DIR/"
 
-          p = Path("app/build.gradle")
-          if not p.exists():
-              raise SystemExit("app/build.gradle not found")
-
-          s = p.read_text()
-
-          if "compileOptions" not in s:
-              pos = s.rfind("}")
-              s = s[:pos] + """
-              compileOptions {
-                  sourceCompatibility JavaVersion.VERSION_17
-                  targetCompatibility JavaVersion.VERSION_17
-              }
-
-              kotlinOptions {
-                  jvmTarget = '17'
-              }
-          """ + s[pos:]
-
-          p.write_text(s)
-          PY
+          echo "Latest Kotlin files copied:"
+          ls -la "$TARGET_DIR"
 
       - name: Build debug APK
         run: |
-          PROJECT_DIR=$(cat project_path.txt)
           cd "$PROJECT_DIR"
           gradle --no-daemon :app:assembleDebug
 
@@ -81,6 +70,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: TradeMaster-AI-Demo-APK
-          path: '**/app/build/outputs/apk/debug/app-debug.apk'
+          path: build_project/**/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           
