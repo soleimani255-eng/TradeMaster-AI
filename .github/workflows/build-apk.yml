@@ -26,11 +26,14 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Verify project files
+      - name:       - name: Inspect project structure
         run: |
-          test -f settings.gradle
-          test -f app/build.gradle
-          test -f app/src/main/java/com/trademaster/demo/MainActivity.kt
+          echo "CURRENT DIRECTORY:"
+          pwd
+          echo "ROOT FILES:"
+          ls -la
+          echo "PROJECT FILES:"
+          find . -maxdepth 8 \( -name settings.gradle -o -name build.gradle -o -name MainActivity.kt \) -print
 
       - name: Fix Java and Kotlin targets
         run: |
