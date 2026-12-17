@@ -26,14 +26,12 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Unpack Android project
-        run: unzip -o TradeMaster-AI-source.zip -d .
-      - name: Fix project folder structure
+      - name: Verify project files
         run: |
-          PROJECT_DIR=$(find . -name settings.gradle -type f | head -n 1 | xargs dirname)
-          if [ "$PROJECT_DIR" != "." ]; then
-            cp -a "$PROJECT_DIR"/. .
-          fi
+          test -f settings.gradle
+          test -f app/build.gradle
+          test -f app/src/main/java/com/trademaster/demo/MainActivity.kt
+
       - name: Fix Java and Kotlin targets
         run: |
           python3 - <<'PY'
@@ -64,10 +62,10 @@ jobs:
       - name: Build debug APK
         run: gradle --no-daemon :app:assembleDebug
 
-
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: TradeMaster-AI-Demo-APK
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+          
