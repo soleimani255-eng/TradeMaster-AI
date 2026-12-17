@@ -26,28 +26,37 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Inspect project structure
+      - name: Locate Android project
         run: |
-          echo "CURRENT DIRECTORY:"
-          pwd
-          echo "ROOT FILES:"
-          ls -la
-          echo "PROJECT FILES:"
-          find . -maxdepth 8 \( -name settings.gradle -o -name build.gradle -o -name MainActivity.kt \) -print
+          echo "Repository files:"
+          find . -maxdepth 6 -type f | head -200
 
-      - name: Fix Java and Kotlin targets
+          PROJECT_DIR=$(find . -type f -name settings.gradle -not -path '*/.gradle/*' | head -n 1 | xargs -r dirname)
+
+          if [ -z "$PROJECT_DIR" ]; then
+            echo "settings.gradle not found"
+            exit 1
+          fi
+
+          echo "Project directory: $PROJECT_DIR"
+          echo "$PROJECT_DIR" > project_path.txt
+
+      - name: Configure Android project
         run: |
+          PROJECT_DIR=$(cat project_path.txt)
+          cd "$PROJECT_DIR"
+
           python3 - <<'PY'
           from pathlib import Path
 
           p = Path("app/build.gradle")
+          if not p.exists():
+              raise SystemExit("app/build.gradle not found")
+
           s = p.read_text()
 
           if "compileOptions" not in s:
               pos = s.rfind("}")
-              if pos == -1:
-                  raise SystemExit("Android block not found")
-
               s = s[:pos] + """
               compileOptions {
                   sourceCompatibility JavaVersion.VERSION_17
@@ -63,12 +72,15 @@ jobs:
           PY
 
       - name: Build debug APK
-        run: gradle --no-daemon :app:assembleDebug
+        run: |
+          PROJECT_DIR=$(cat project_path.txt)
+          cd "$PROJECT_DIR"
+          gradle --no-daemon :app:assembleDebug
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: TradeMaster-AI-Demo-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: '**/app/build/outputs/apk/debug/app-debug.apk'
           if-no-files-found: error
           
