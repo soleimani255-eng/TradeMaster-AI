@@ -2,6 +2,7 @@
 package com.trademaster.demo
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.os.Bundle
 import android.graphics.Canvas
 import android.graphics.Color
@@ -10,6 +11,11 @@ import android.graphics.Path
 import android.view.Gravity
 import android.view.View
 import android.widget.*
+import org.json.JSONArray
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlin.math.max
 import kotlin.math.sin
 
@@ -18,6 +24,24 @@ class MainActivity : Activity() {
     private val navy = Color.rgb(16, 42, 67)
     private val teal = Color.rgb(8, 126, 139)
     private val bg = Color.rgb(245, 248, 250)
+
+    private val prefs by lazy {
+        getSharedPreferences("trademaster_history", MODE_PRIVATE)
+    }
+
+    private val historyKey = "signals"
+
+    data class HistoryItem(
+        val timestamp: Long,
+        val symbol: String,
+        val type: String,
+        val score: Int,
+        val entry: Double,
+        val stopLoss: Double?,
+        val takeProfit: Double?,
+        val rsi: Double,
+        val macd: Double
+    )
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -28,7 +52,7 @@ class MainActivity : Activity() {
         val page = layout()
 
         page.addView(label("TradeMaster AI", 28f, navy, true))
-        page.addView(label("نسخه آزمایشی ۰٫۵ | موتور هوشمند سیگنال", 15f, Color.DKGRAY))
+        page.addView(label("نسخه آزمایشی ۰٫۶ | تاریخچه هوشمند سیگنال‌ها", 15f, Color.DKGRAY))
         page.addView(gap())
 
         addCard(page, "وضعیت سامانه",
@@ -68,6 +92,11 @@ class MainActivity : Activity() {
         addCard(page, "سیگنال‌های هوشمند",
             "تحلیل خودکار و تولید سیگنال آزمایشی", teal) {
             showSignals()
+        }
+
+        addCard(page, "تاریخچه سیگنال‌ها",
+            "مشاهده تحلیل‌های ذخیره‌شده", navy) {
+            showHistory()
         }
 
         addCard(page, "تحلیل تکنیکال",
@@ -112,7 +141,7 @@ class MainActivity : Activity() {
         })
     }
 
-    // موتور تولید سیگنال
+    // تولید و نمایش سیگنال
     private fun showSignals() {
         val page = layout()
 
@@ -129,10 +158,11 @@ class MainActivity : Activity() {
             Color.DKGRAY
         ))
 
-        page.addView(gap())
-
         val prices = demoPrices()
         val result = SignalEngine.analyze(prices)
+
+        // ذخیره نتیجه تحلیل در تاریخچه
+        saveSignal(result)
 
         val signalTitle = when (result.type) {
             SignalType.BUY -> "سیگنال خرید"
@@ -145,6 +175,8 @@ class MainActivity : Activity() {
             SignalType.SELL -> Color.rgb(190, 55, 55)
             SignalType.HOLD -> Color.rgb(180, 120, 20)
         }
+
+        page.addView(gap())
 
         page.addView(label(
             signalTitle,
@@ -161,18 +193,19 @@ class MainActivity : Activity() {
         ))
 
         page.addView(label(
-            "این امتیاز، امتیاز قواعد تحلیلی است و احتمال موفقیت معامله نیست.",
+            "این امتیاز، احتمال موفقیت معامله نیست.",
             13f,
             Color.DKGRAY
         ))
 
         page.addView(gap())
 
+        page.addView(label("اطلاعات تحلیل", 20f, teal, true))
+
         page.addView(label(
-            "اطلاعات تحلیل",
-            20f,
-            teal,
-            true
+            "نماد: EUR/USD",
+            16f,
+            Color.DKGRAY
         ))
 
         page.addView(label(
@@ -225,7 +258,7 @@ class MainActivity : Activity() {
 
         } else {
             page.addView(label(
-                "به دلیل تأیید نشدن شرایط ورود، حد ضرر و حد سود تعیین نشده است.",
+                "شرایط ورود تأیید نشده است؛ حد ضرر و حد سود تعیین نشده‌اند.",
                 15f,
                 Color.DKGRAY
             ))
@@ -233,12 +266,7 @@ class MainActivity : Activity() {
 
         page.addView(gap())
 
-        page.addView(label(
-            "دلایل تحلیل",
-            20f,
-            teal,
-            true
-        ))
+        page.addView(label("دلایل تحلیل", 20f, teal, true))
 
         result.reasons.forEachIndexed { index, reason ->
             page.addView(label(
@@ -251,8 +279,7 @@ class MainActivity : Activity() {
         page.addView(gap())
 
         page.addView(label(
-            "توجه: این تحلیل با داده‌های ساختگی انجام شده است. " +
-            "امتیاز سیگنال تضمین سود یا احتمال موفقیت نیست. " +
+            "این تحلیل با داده‌های ساختگی انجام شده است. " +
             "هیچ سفارش واقعی ارسال نمی‌شود.",
             13f,
             Color.rgb(160, 90, 20)
@@ -260,8 +287,12 @@ class MainActivity : Activity() {
 
         page.addView(gap())
 
-        addButton(page, "تحلیل مجدد") {
+        addButton(page, "تحلیل مجدد و ثبت سیگنال جدید") {
             showSignals()
+        }
+
+        addButton(page, "مشاهده تاریخچه سیگنال‌ها") {
+            showHistory()
         }
 
         addButton(page, "بازگشت به صفحه اصلی") {
@@ -271,6 +302,264 @@ class MainActivity : Activity() {
         setContentView(ScrollView(this).apply {
             addView(page)
         })
+    }
+
+    // ذخیره دائمی سیگنال
+    private fun saveSignal(result: SignalResult) {
+        try {
+            val history = getHistory().toMutableList()
+
+            val item = HistoryItem(
+                timestamp = System.currentTimeMillis(),
+                symbol = "EUR/USD",
+                type = result.type.name,
+                score = result.score,
+                entry = result.entryPrice,
+                stopLoss = result.stopLoss,
+                takeProfit = result.takeProfit,
+                rsi = result.rsi,
+                macd = result.macd
+            )
+
+            history.add(0, item)
+
+            // محدودیت برای جلوگیری از رشد بیش از حد حافظه
+            val limitedHistory = history.take(200)
+
+            val array = JSONArray()
+
+            limitedHistory.forEach { signal ->
+                val obj = JSONObject()
+
+                obj.put("timestamp", signal.timestamp)
+                obj.put("symbol", signal.symbol)
+                obj.put("type", signal.type)
+                obj.put("score", signal.score)
+                obj.put("entry", signal.entry)
+                obj.put("stopLoss", signal.stopLoss ?: JSONObject.NULL)
+                obj.put("takeProfit", signal.takeProfit ?: JSONObject.NULL)
+                obj.put("rsi", signal.rsi)
+                obj.put("macd", signal.macd)
+
+                array.put(obj)
+            }
+
+            prefs.edit()
+                .putString(historyKey, array.toString())
+                .apply()
+
+        } catch (e: Exception) {
+            Toast.makeText(
+                this,
+                "ذخیره سیگنال انجام نشد.",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
+    // خواندن تاریخچه ذخیره شده
+    private fun getHistory(): List<HistoryItem> {
+        val saved = prefs.getString(historyKey, null)
+            ?: return emptyList()
+
+        return try {
+            val array = JSONArray(saved)
+            val items = mutableListOf<HistoryItem>()
+
+            for (i in 0 until array.length()) {
+                val obj = array.getJSONObject(i)
+
+                val stop = if (obj.isNull("stopLoss")) {
+                    null
+                } else {
+                    obj.getDouble("stopLoss")
+                }
+
+                val target = if (obj.isNull("takeProfit")) {
+                    null
+                } else {
+                    obj.getDouble("takeProfit")
+                }
+
+                items.add(
+                    HistoryItem(
+                        timestamp = obj.getLong("timestamp"),
+                        symbol = obj.getString("symbol"),
+                        type = obj.getString("type"),
+                        score = obj.getInt("score"),
+                        entry = obj.getDouble("entry"),
+                        stopLoss = stop,
+                        takeProfit = target,
+                        rsi = obj.getDouble("rsi"),
+                        macd = obj.getDouble("macd")
+                    )
+                )
+            }
+
+            items
+
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    // صفحه تاریخچه
+    private fun showHistory() {
+        val page = layout()
+
+        page.addView(label(
+            "تاریخچه سیگنال‌ها",
+            25f,
+            navy,
+            true
+        ))
+
+        val history = getHistory()
+
+        page.addView(label(
+            "تعداد سیگنال‌های ذخیره‌شده: ${history.size}",
+            16f,
+            teal,
+            true
+        ))
+
+        page.addView(gap())
+
+        if (history.isEmpty()) {
+            page.addView(label(
+                "هنوز سیگنالی ثبت نشده است.",
+                17f,
+                Color.DKGRAY
+            ))
+
+        } else {
+
+            history.forEachIndexed { index, item ->
+
+                val signalName = when (item.type) {
+                    "BUY" -> "خرید"
+                    "SELL" -> "فروش"
+                    else -> "انتظار"
+                }
+
+                val signalColor = when (item.type) {
+                    "BUY" -> Color.rgb(20, 130, 75)
+                    "SELL" -> Color.rgb(190, 55, 55)
+                    else -> Color.rgb(180, 120, 20)
+                }
+
+                val date = SimpleDateFormat(
+                    "yyyy/MM/dd - HH:mm:ss",
+                    Locale.getDefault()
+                ).format(Date(item.timestamp))
+
+                val card = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(16, 14, 16, 14)
+                    setBackgroundColor(Color.WHITE)
+                    elevation = 2f
+
+                    addView(label(
+                        "سیگنال شماره ${index + 1} | $signalName",
+                        18f,
+                        signalColor,
+                        true
+                    ))
+
+                    addView(label(
+                        "نماد: ${item.symbol}",
+                        15f,
+                        Color.DKGRAY
+                    ))
+
+                    addView(label(
+                        "زمان ثبت: $date",
+                        14f,
+                        Color.DKGRAY
+                    ))
+
+                    addView(label(
+                        "امتیاز: ${item.score} از ۱۰۰",
+                        15f,
+                        navy,
+                        true
+                    ))
+
+                    addView(label(
+                        "قیمت ورود: %.5f".format(item.entry),
+                        14f,
+                        Color.DKGRAY
+                    ))
+
+                    addView(label(
+                        "حد ضرر: ${item.stopLoss?.let { "%.5f".format(it) } ?: "تعیین نشده"}",
+                        14f,
+                        Color.DKGRAY
+                    ))
+
+                    addView(label(
+                        "حد سود: ${item.takeProfit?.let { "%.5f".format(it) } ?: "تعیین نشده"}",
+                        14f,
+                        Color.DKGRAY
+                    ))
+
+                    addView(label(
+                        "RSI: %.2f | MACD: %.5f".format(
+                            item.rsi,
+                            item.macd
+                        ),
+                        14f,
+                        Color.DKGRAY
+                    ))
+                }
+
+                val lp = LinearLayout.LayoutParams(
+                    -1,
+                    -2
+                )
+
+                lp.bottomMargin = 14
+
+                page.addView(card, lp)
+            }
+        }
+
+        page.addView(gap())
+
+        addButton(page, "پاک کردن تمام تاریخچه") {
+            confirmClearHistory()
+        }
+
+        addButton(page, "بازگشت به صفحه اصلی") {
+            showHome()
+        }
+
+        setContentView(ScrollView(this).apply {
+            addView(page)
+        })
+    }
+
+    private fun confirmClearHistory() {
+        AlertDialog.Builder(this)
+            .setTitle("پاک کردن تاریخچه")
+            .setMessage(
+                "آیا مطمئنی که می‌خواهی تمام سیگنال‌های ذخیره‌شده پاک شوند؟"
+            )
+            .setPositiveButton("بله، پاک شود") { _, _ ->
+                prefs.edit()
+                    .remove(historyKey)
+                    .apply()
+
+                Toast.makeText(
+                    this,
+                    "تاریخچه پاک شد.",
+                    Toast.LENGTH_SHORT
+                ).show()
+
+                showHistory()
+            }
+            .setNegativeButton("انصراف", null)
+            .show()
     }
 
     private fun showRisk() {
@@ -325,7 +614,7 @@ class MainActivity : Activity() {
         page.addView(gap())
 
         page.addView(label(
-            "این محاسبه صرفاً آموزشی است و برای معامله واقعی طراحی نشده است.",
+            "این محاسبه صرفاً آموزشی است.",
             13f,
             Color.DKGRAY
         ))
@@ -345,7 +634,7 @@ class MainActivity : Activity() {
         page.addView(label("تحلیل تکنیکال", 25f, navy, true))
 
         page.addView(label(
-            "نماد آزمایشی: EUR/USD  |  بازه: نمونه",
+            "نماد آزمایشی: EUR/USD | بازه: نمونه",
             14f,
             Color.DKGRAY
         ))
@@ -370,7 +659,7 @@ class MainActivity : Activity() {
         ))
 
         page.addView(label(
-            "مقدار آخر: %.2f  |  محدوده محاسبه: ۰ تا ۱۰۰".format(latestRsi),
+            "مقدار آخر: %.2f".format(latestRsi),
             14f,
             Color.DKGRAY
         ))
@@ -402,7 +691,7 @@ class MainActivity : Activity() {
         ))
 
         page.addView(label(
-            "MACD: %.5f  |  Signal: %.5f".format(
+            "MACD: %.5f | Signal: %.5f".format(
                 latestMacd,
                 latestSignal
             ),
@@ -422,13 +711,7 @@ class MainActivity : Activity() {
         )
 
         page.addView(label(
-            "توضیح: RSI از تغییرات قیمت و MACD از میانگین‌های نمایی محاسبه شده‌اند.",
-            13f,
-            Color.DKGRAY
-        ))
-
-        page.addView(label(
-            "تمام داده‌ها ساختگی و صرفاً برای آزمایش رابط کاربری هستند.",
+            "تمام داده‌ها ساختگی و آزمایشی هستند.",
             13f,
             Color.rgb(160, 90, 20)
         ))
@@ -473,298 +756,11 @@ class MainActivity : Activity() {
             val h = height.toFloat()
 
             paint.color = Color.WHITE
+
             canvas.drawRoundRect(
                 0f, 0f, w, h, 14f, 14f, paint
             )
 
             val left = 18f
             val right = w - 18f
-            val top = 18f
-            val bottom = h - 18f
-
-            paint.color = Color.LTGRAY
-            paint.strokeWidth = 1f
-
-            for (i in 0..4) {
-                val y = top + (bottom - top) * i / 4f
-                canvas.drawLine(left, y, right, y, paint)
-            }
-
-            val minV = values.minOrNull() ?: 0.0
-            val maxV = values.maxOrNull() ?: 1.0
-
-            val range = (maxV - minV).takeIf {
-                it > 0
-            } ?: 1.0
-
-            val path = Path()
-
-            values.forEachIndexed { index, value ->
-                val x = left +
-                    (right - left) * index /
-                    max(1, values.size - 1)
-
-                val y = bottom -
-                    ((value - minV) / range *
-                    (bottom - top)).toFloat()
-
-                if (index == 0) {
-                    path.moveTo(x, y)
-                } else {
-                    path.lineTo(x, y)
-                }
-            }
-
-            paint.color = lineColor
-            paint.strokeWidth = 4f
-            paint.style = Paint.Style.STROKE
-
-            canvas.drawPath(path, paint)
-
-            paint.style = Paint.Style.FILL
-        }
-
-        override fun onMeasure(
-            widthMeasureSpec: Int,
-            heightMeasureSpec: Int
-        ) {
-            val h = (
-                chartHeight *
-                resources.displayMetrics.density
-            ).toInt()
-
-            setMeasuredDimension(
-                MeasureSpec.getSize(widthMeasureSpec),
-                h
-            )
-        }
-    }
-
-    private inner class IndicatorChartView(
-        private val values: List<Double>,
-        private val fixedMin: Double?,
-        private val fixedMax: Double?,
-        private val lineColor: Int,
-        heightDp: Int,
-        private val showRsiGuides: Boolean
-    ) : View(this@MainActivity) {
-
-        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        private val chartHeight = heightDp
-
-        override fun onDraw(canvas: Canvas) {
-            super.onDraw(canvas)
-
-            val w = width.toFloat()
-            val h = height.toFloat()
-
-            paint.color = Color.WHITE
-
-            canvas.drawRoundRect(
-                0f, 0f, w, h, 12f, 12f, paint
-            )
-
-            val left = 18f
-            val right = w - 18f
-            val top = 14f
-            val bottom = h - 14f
-
-            val minV = fixedMin ?: (
-                values.minOrNull() ?: -1.0
-            )
-
-            val maxV = fixedMax ?: (
-                values.maxOrNull() ?: 1.0
-            )
-
-            val range = (maxV - minV).takeIf {
-                it > 0
-            } ?: 1.0
-
-            paint.color = Color.LTGRAY
-            paint.strokeWidth = 1f
-
-            for (i in 0..2) {
-                val y = top +
-                    (bottom - top) * i / 2f
-
-                canvas.drawLine(
-                    left, y, right, y, paint
-                )
-            }
-
-            if (showRsiGuides) {
-                paint.color = Color.rgb(220, 150, 100)
-
-                val y30 = bottom -
-                    ((30.0 - minV) / range *
-                    (bottom - top)).toFloat()
-
-                val y70 = bottom -
-                    ((70.0 - minV) / range *
-                    (bottom - top)).toFloat()
-
-                canvas.drawLine(
-                    left, y30, right, y30, paint
-                )
-
-                canvas.drawLine(
-                    left, y70, right, y70, paint
-                )
-            }
-
-            val path = Path()
-
-            values.forEachIndexed { index, value ->
-                val x = left +
-                    (right - left) * index /
-                    max(1, values.size - 1)
-
-                val y = bottom -
-                    ((value - minV) / range *
-                    (bottom - top)).toFloat()
-
-                if (index == 0) {
-                    path.moveTo(x, y)
-                } else {
-                    path.lineTo(x, y)
-                }
-            }
-
-            paint.color = lineColor
-            paint.strokeWidth = 3.5f
-            paint.style = Paint.Style.STROKE
-
-            canvas.drawPath(path, paint)
-
-            paint.style = Paint.Style.FILL
-        }
-
-        override fun onMeasure(
-            widthMeasureSpec: Int,
-            heightMeasureSpec: Int
-        ) {
-            val h = (
-                chartHeight *
-                resources.displayMetrics.density
-            ).toInt()
-
-            setMeasuredDimension(
-                MeasureSpec.getSize(widthMeasureSpec),
-                h
-            )
-        }
-    }
-
-    private fun layout(): LinearLayout {
-        return LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(22, 28, 22, 24)
-            setBackgroundColor(bg)
-        }
-    }
-
-    private fun label(
-        value: String,
-        size: Float,
-        color: Int,
-        bold: Boolean = false
-    ): TextView {
-        return TextView(this).apply {
-            text = value
-            textSize = size
-            setTextColor(color)
-            gravity = Gravity.RIGHT
-            textDirection = View.TEXT_DIRECTION_RTL
-            setPadding(0, 9, 0, 9)
-
-            if (bold) {
-                setTypeface(
-                    typeface,
-                    android.graphics.Typeface.BOLD
-                )
-            }
-        }
-    }
-
-    private fun gap(): View {
-        return View(this).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                1,
-                16
-            )
-        }
-    }
-
-    private fun addCard(
-        parent: LinearLayout,
-        title: String,
-        subtitle: String,
-        accent: Int,
-        action: () -> Unit
-    ) {
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(18, 14, 18, 14)
-            setBackgroundColor(Color.WHITE)
-            elevation = 3f
-            isClickable = true
-            isFocusable = true
-
-            addView(label(title, 19f, accent, true))
-            addView(label(subtitle, 14f, Color.DKGRAY))
-
-            setOnClickListener {
-                action()
-            }
-        }
-
-        val lp = LinearLayout.LayoutParams(
-            -1,
-            -2
-        )
-
-        lp.bottomMargin = 13
-
-        parent.addView(card, lp)
-    }
-
-    private fun editField(hintText: String): EditText {
-        return EditText(this).apply {
-            hint = hintText
-            textSize = 16f
-
-            inputType =
-                android.text.InputType.TYPE_CLASS_NUMBER or
-                android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
-
-            setSingleLine(true)
-            gravity = Gravity.RIGHT
-        }
-    }
-
-    private fun addButton(
-        parent: LinearLayout,
-        title: String,
-        action: () -> Unit
-    ) {
-        val button = Button(this).apply {
-            text = title
-            setTextColor(Color.WHITE)
-            setBackgroundColor(teal)
-
-            setOnClickListener {
-                action()
-            }
-        }
-
-        val lp = LinearLayout.LayoutParams(
-            -1,
-            -2
-        )
-
-        lp.bottomMargin = 12
-
-        parent.addView(button, lp)
-    }
-}
+            val 
