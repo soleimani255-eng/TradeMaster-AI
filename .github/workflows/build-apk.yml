@@ -13,244 +13,149 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Java 17
+      - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Gradle
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Extract project
-        shell: bash
+      - name: Configure project and internet permission
+        env:
+          RUN_NUMBER: ${{ github.run_number }}
         run: |
           set -e
 
-          mkdir -p extracted
-
-          unzip -q TradeMaster-AI-source.zip -d extracted
-
-          GRADLE_FILE=$(find extracted -type f -name gradlew | head -n 1)
-
-          if [ -z "$GRADLE_FILE" ]; then
-            echo "ERROR: gradlew not found in ZIP"
+          if [ ! -f settings.gradle ] || [ ! -d app ]; then
+            echo "ERROR: Android project files not found"
+            ls -la
             exit 1
           fi
 
-          PROJECT_DIR="$(dirname "$GRADLE_FILE")"
+          if [ ! -f app/build.gradle ]; then
+            echo "ERROR: app/build.gradle not found"
+            exit 1
+          fi
 
-          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          python3 - <<'PY'
+          import os
+          import re
+          from pathlib import Path
 
-          chmod +x "$GRADLE_FILE"
+          p = Path("app/build.gradle")
+          s = p.read_text()
 
-          echo "Project directory: $PROJECT_DIR"
-
-      - name: Copy Kotlin source files
-        shell: bash
-        run: |
-          set -e
-
-          SOURCE_DIR="app/src/main/java/com/trademaster/demo"
-          TARGET_DIR="$PROJECT_DIR/app/src/main/java/com/trademaster/demo"
-
-          mkdir -p "$TARGET_DIR"
-
-          FILES=(
-            MainActivity.kt
-            SignalEngine.kt
-            TechnicalIndicators.kt
-            TradeManager.kt
-            TradeScreen.kt
-            CryptoMarketData.kt
+          run_number = os.environ["RUN_NUMBER"]
+          s, count = re.subn(
+              r'versionCode\s*(?:=\s*)?\d+',
+              'versionCode ' + run_number,
+              s,
+              count=1
           )
 
-          for FILE in "${FILES[@]}"; do
-            if [ -f "$SOURCE_DIR/$FILE" ]; then
-              cp "$SOURCE_DIR/$FILE" "$TARGET_DIR/$FILE"
-              echo "Copied: $FILE"
-            elif [ "$FILE" != "CryptoMarketData.kt" ]; then
-              echo "ERROR: Missing source file: $FILE"
-              exit 1
-            fi
-          done
+          if count == 0:
+              raise SystemExit("ERROR: versionCode not found")
 
-      - name: Install Internet permission
-        shell: bash
-        run: |
-          set -e
+          p.write_text(s)
 
-          SOURCE_MANIFEST="app/src/main/AndroidManifest.xml"
-          TARGET_MANIFEST="$PROJECT_DIR/app/src/main/AndroidManifest.xml"
+          manifest = Path("app/src/main/AndroidManifest.xml")
+          if not manifest.exists():
+              raise SystemExit("ERROR: AndroidManifest.xml not found")
 
-          if [ -f "$SOURCE_MANIFEST" ]; then
-            cp "$SOURCE_MANIFEST" "$TARGET_MANIFEST"
-          fi
+          m = manifest.read_text()
+          permission = 'android.permission.INTERNET'
 
-          if [ ! -f "$TARGET_MANIFEST" ]; then
-            echo "ERROR: AndroidManifest.xml not found"
-            exit 1
-          fi
-
-          python3 - "$TARGET_MANIFEST" <<'PY'
-          import sys
-          import re
-
-          path = sys.argv[1]
-
-          with open(path, "r", encoding="utf-8") as f:
-              content = f.read()
-
-          permission = '    <uses-permission android:name="android.permission.INTERNET" />'
-
-          if "android.permission.INTERNET" not in content:
-              content = re.sub(
+          if permission not in m:
+              m = re.sub(
                   r'(<manifest\b[^>]*>)',
-                  r'\1\n' + permission,
-                  content,
+                  r'\1\n    <uses-permission android:name="android.permission.INTERNET" />',
+                  m,
                   count=1
               )
+              manifest.write_text(m)
 
-          if "android.permission.INTERNET" not in content:
-              raise SystemExit("ERROR: Internet permission could not be added")
-
-          with open(path, "w", encoding="utf-8") as f:
-              f.write(content)
-
-          print("Internet permission verified successfully.")
+          print("Project configuration completed.")
           PY
 
-          cat "$TARGET_MANIFEST"
-
       - name: Configure stable signing
-        shell: bash
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          KEYSTORE_FILE: ${{ runner.temp }}/trademaster-release.jks
         run: |
           set -e
 
-          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
-            echo "ERROR: Keystore secret is missing"
-            exit 1
-          fi
+          test -n "$ANDROID_KEYSTORE_BASE64"
+          test -n "$ANDROID_KEYSTORE_PASSWORD"
+          test -n "$ANDROID_KEY_ALIAS"
+          test -n "$ANDROID_KEY_PASSWORD"
 
-          KEYSTORE="$RUNNER_TEMP/trademaster-release.jks"
-
-          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_FILE"
 
           keytool -list \
-            -keystore "$KEYSTORE" \
+            -keystore "$KEYSTORE_FILE" \
             -storepass "$ANDROID_KEYSTORE_PASSWORD" \
             -alias "$ANDROID_KEY_ALIAS"
 
-          export KEYSTORE
+          cat >> app/build.gradle <<'EOF'
 
-          python3 - "$PROJECT_DIR/app/build.gradle" <<'PY'
-          import sys
-          import os
-          import re
-
-          path = sys.argv[1]
-
-          with open(path, "r", encoding="utf-8") as f:
-              content = f.read()
-
-          if "signingConfigs" not in content:
-              signing = """
+          android {
               signingConfigs {
                   stable {
-                      storeFile file(System.getenv("KEYSTORE"))
+                      storeFile file(System.getenv("KEYSTORE_FILE"))
                       storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
                       keyAlias System.getenv("ANDROID_KEY_ALIAS")
                       keyPassword System.getenv("ANDROID_KEY_PASSWORD")
                   }
               }
-              """
-              content = re.sub(
-                  r'(android\s*\{)',
-                  r'\1\n' + signing,
-                  content,
-                  count=1
-              )
 
-          if "buildTypes" not in content:
-              content = content.replace(
-                  "android {",
-                  """android {
-                      buildTypes {
-                          debug {
-                              signingConfig signingConfigs.stable
-                          }
-                      }
-                  """,
-                  1
-              )
-          elif re.search(r'debug\s*\{', content):
-              content = re.sub(
-                  r'(debug\s*\{)',
-                  r'\1\n signingConfig signingConfigs.stable',
-                  content,
-                  count=1
-              )
-          else:
-              content = re.sub(
-                  r'(buildTypes\s*\{)',
-                  r'\1\n debug { signingConfig signingConfigs.stable }',
-                  content,
-                  count=1
-              )
-
-          content = re.sub(
-              r'versionCode\s+\d+',
-              'versionCode ' + os.environ.get("GITHUB_RUN_NUMBER", "1"),
-              content,
-              count=1
-          )
-
-          if "compileOptions" not in content:
-              content = re.sub(
-                  r'(android\s*\{)',
-                  r'''\1
-                  compileOptions {
-                      sourceCompatibility JavaVersion.VERSION_17
-                      targetCompatibility JavaVersion.VERSION_17
+              buildTypes {
+                  debug {
+                      signingConfig signingConfigs.stable
                   }
-                  ''',
-                  content,
-                  count=1
-              )
+              }
 
-          with open(path, "w", encoding="utf-8") as f:
-              f.write(content)
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+          }
 
-          print("Stable signing configuration completed.")
-          PY
+          tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
+              kotlinOptions {
+                  jvmTarget = '17'
+              }
+          }
+          EOF
 
       - name: Build APK
-        shell: bash
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          KEYSTORE_FILE: ${{ runner.temp }}/trademaster-release.jks
         run: |
-          set -e
-          cd "$PROJECT_DIR"
-          gradle assembleDebug
+          gradle --no-daemon assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: TradeMaster-AI-Signed-${{ github.run_number }}
-          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
+          path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           
