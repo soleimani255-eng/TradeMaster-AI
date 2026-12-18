@@ -252,40 +252,74 @@ class MainActivity : Activity() {
         )
     }
     
-    private fun showHistory() {
-        setupScreen("تاریخچه سیگنال‌ها")
-
-        val history = getHistory()
-
-        if (history.length() == 0) {
-            addCard("تاریخچه خالی است", "هنوز سیگنالی ثبت نشده است.")
-        } else {
-            for (i in history.length() - 1 downTo 0) {
-                val item = history.optJSONObject(i) ?: continue
-
-                val type = item.optString("type", "نامشخص")
-                val date = item.optString("date", "")
-                val price = item.optDouble("entry", 0.0)
-                val score = item.optInt("score", 0)
-
-                addCard(
-                    "سیگنال ${history.length() - i}",
-                    "نوع: $type\n" +
-                        "قیمت ورود: ${formatPrice(price)}\n" +
-                        "امتیاز: $score\n" +
-                        "زمان ثبت: $date"
-                )
-            }
-        }
-
-        addActionButton("پاک کردن تمام تاریخچه") {
-            confirmClearHistory()
-        }
-
-        addActionButton("بازگشت به صفحه اصلی") {
-            showHome()
-        }
+    
+private fun setupScreen(title: String) {
+    val root = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setBackgroundColor(Color.rgb(245, 247, 250))
     }
+
+    // جلوگیری از قرار گرفتن محتوا زیر نوار پایین گوشی
+    root.setOnApplyWindowInsetsListener { view, insets ->
+        view.setPadding(
+            0,
+            0,
+            0,
+            insets.systemWindowInsetBottom
+        )
+        insets
+    }
+
+    val header = TextView(this).apply {
+        text = "TradeMaster AI | نسخه $appVersion\n$title"
+        textSize = 20f
+        setTextColor(Color.WHITE)
+        gravity = Gravity.CENTER
+        setPadding(12.dp(), 18.dp(), 12.dp(), 18.dp())
+        setBackgroundColor(Color.rgb(20, 42, 75))
+    }
+
+    root.addView(header)
+
+    val scroll = ScrollView(this).apply {
+        clipToPadding = false
+        isFillViewport = true
+    }
+
+    content = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(14.dp(), 14.dp(), 14.dp(), 24.dp())
+    }
+
+    scroll.addView(content)
+
+    root.addView(
+        scroll,
+        LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            0,
+            1f
+        )
+    )
+
+    val navigation = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        setPadding(4.dp(), 6.dp(), 4.dp(), 6.dp())
+        setBackgroundColor(Color.WHITE)
+    }
+
+    addNavButton(navigation, "خانه") { showHome() }
+    addNavButton(navigation, "سیگنال‌ها") { showSignals() }
+    addNavButton(navigation, "تاریخچه") { showHistory() }
+    addNavButton(navigation, "ریسک") { showRisk() }
+    addNavButton(navigation, "معاملات") { showTrades() }
+
+    root.addView(navigation)
+
+    setContentView(root)
+    root.requestApplyInsets()
+}
+
 
     private fun saveSignal(result: SignalResult) {
         val history = getHistory()
