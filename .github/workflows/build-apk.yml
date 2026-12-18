@@ -7,6 +7,9 @@ on:
     branches:
       - main
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -58,12 +61,16 @@ jobs:
 
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+          echo "Project directory: $PROJECT_DIR"
 
       - name: Install Android SDK packages
         run: |
           set -e
+
+          if [ -z "$ANDROID_HOME" ]; then
+            echo "ERROR: ANDROID_HOME is not configured"
+            exit 1
+          fi
 
           SDKMANAGER=$(find "$ANDROID_HOME" \
             -name sdkmanager -type f | head -n 1)
@@ -73,12 +80,16 @@ jobs:
             exit 1
           fi
 
+          echo "Using SDK manager: $SDKMANAGER"
+
           yes | "$SDKMANAGER" --licenses || true
 
           "$SDKMANAGER" \
             "platform-tools" \
             "platforms;android-35" \
             "build-tools;35.0.0"
+
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
 
       - name: Copy all latest application files
         run: |
@@ -98,7 +109,7 @@ jobs:
 
           rm -f "$TARGET_DIR/MainActivity-updated.kt"
 
-          echo "===== COPIED KOTLIN FILES ====="
+          echo "===== KOTLIN FILES ====="
           ls -la "$TARGET_DIR"
 
           for FILE in \
@@ -114,7 +125,7 @@ jobs:
             fi
           done
 
-          echo "All required Kotlin files are present."
+          echo "All required Kotlin files copied successfully."
 
       - name: Configure Android Manifest
         run: |
@@ -169,7 +180,7 @@ jobs:
           cd "$PROJECT_DIR"
 
           if [ ! -f app/build.gradle ]; then
-            echo "ERROR: Kotlin DSL requires a separate signing configuration"
+            echo "ERROR: Kotlin DSL is not supported by this workflow"
             exit 1
           fi
 
