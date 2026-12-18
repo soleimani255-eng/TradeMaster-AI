@@ -45,7 +45,7 @@ jobs:
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
           if [ ! -f "$PROJECT_DIR/app/build.gradle" ] && [ ! -f "$PROJECT_DIR/app/build.gradle.kts" ]; then
-            echo "ERROR: app/build.gradle not found"
+            echo "ERROR: app build file not found"
             exit 1
           fi
 
@@ -65,8 +65,47 @@ jobs:
 
           rm -f "$TARGET_DIR/MainActivity-updated.kt"
 
-          echo "Copied Kotlin files:"
           ls -la "$TARGET_DIR"
+
+      - name: Set Java and Kotlin JVM target to 17
+        shell: bash
+        run: |
+          if [ -f "$PROJECT_DIR/app/build.gradle" ]; then
+            cat >> "$PROJECT_DIR/app/build.gradle" <<'EOF'
+
+          // TradeMaster AI: Java and Kotlin JVM target compatibility
+          android {
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+          }
+
+          tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
+              kotlinOptions {
+                  jvmTarget = "17"
+              }
+          }
+          EOF
+
+          elif [ -f "$PROJECT_DIR/app/build.gradle.kts" ]; then
+            cat >> "$PROJECT_DIR/app/build.gradle.kts" <<'EOF'
+
+          // TradeMaster AI: Java and Kotlin JVM target compatibility
+          android {
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+          }
+
+          tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+              kotlinOptions {
+                  jvmTarget = "17"
+              }
+          }
+          EOF
+          fi
 
       - name: Verify required source files
         shell: bash
