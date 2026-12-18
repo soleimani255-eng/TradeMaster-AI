@@ -1071,7 +1071,6 @@ private fun showCryptoMarket() {
 
     loadMarket()
 }
-
     }    private fun addCard(
         title: String,
         message: String
