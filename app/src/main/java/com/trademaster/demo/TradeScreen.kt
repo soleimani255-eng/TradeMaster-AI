@@ -1,3 +1,4 @@
+
 package com.trademaster.demo
 
 import android.app.Activity
@@ -28,6 +29,10 @@ class TradeScreen(
 
     fun show() {
         container.removeAllViews()
+
+        addButton("بازگشت به صفحه اصلی") {
+            (activity as? MainActivity)?.showHome()
+        }
 
         addButton("ثبت معامله جدید") {
             showAddTradeDialog()
@@ -87,7 +92,6 @@ class TradeScreen(
             setPadding(dp(20), dp(8), dp(20), dp(8))
         }
 
-        // فیلد نماد با صفحه‌کلید حروفی و قابلیت Paste
         val symbol = EditText(activity).apply {
             hint = "نماد، مانند BTCUSDT"
             textSize = 15f
@@ -227,7 +231,9 @@ class TradeScreen(
         )
 
         return input
-    }    private fun showTradeCard(trade: Trade) {
+    }
+    
+    private fun showTradeCard(trade: Trade) {
         val direction = if (trade.type == TradeType.BUY) "خرید" else "فروش"
 
         val status = if (trade.status == TradeStatus.OPEN) {
