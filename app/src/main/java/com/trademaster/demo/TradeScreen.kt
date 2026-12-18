@@ -1,0 +1,364 @@
+
+package com.trademaster.demo
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.graphics.Color
+import android.text.InputType
+import android.view.View
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+import java.util.Locale
+
+class TradeScreen(
+    private val activity: Activity,
+    private val container: LinearLayout
+) {
+
+    private val prefs = activity.getSharedPreferences(
+        "trademaster_trades",
+        Activity.MODE_PRIVATE
+    )
+
+    private fun dp(value: Int): Int {
+        return (value * activity.resources.displayMetrics.density).toInt()
+    }
+
+    fun show() {
+        container.removeAllViews()
+
+        addButton("ثبت معامله جدید") {
+            showAddTradeDialog()
+        }
+
+        val trades = TradeManager.getTrades(prefs)
+
+        val openTrades = trades.filter {
+            it.status == TradeStatus.OPEN
+        }
+
+        val closedTrades = trades.filter {
+            it.status == TradeStatus.CLOSED
+        }
+
+        addCard(
+            "خلاصه معاملات",
+            "کل معاملات: ${trades.size}\n" +
+                "معاملات باز: ${openTrades.size}\n" +
+                "معاملات بسته‌شده: ${closedTrades.size}\n" +
+                "سود و زیان قطعی: ${formatMoney(closedTrades.sumOf { it.profitLoss })}"
+        )
+
+        addTitle("معاملات باز")
+
+        if (openTrades.isEmpty()) {
+            addCard("معامله‌ای وجود ندارد", "هنوز معامله بازی ثبت نشده است.")
+        } else {
+            openTrades.reversed().forEach { trade ->
+                showTradeCard(trade)
+            }
+        }
+
+        addTitle("معاملات بسته‌شده")
+
+        if (closedTrades.isEmpty()) {
+            addCard("تاریخچه خالی است", "هنوز معامله بسته‌شده‌ای وجود ندارد.")
+        } else {
+            closedTrades.reversed().forEach { trade ->
+                showTradeCard(trade)
+            }
+        }
+
+        addButton("به‌روزرسانی فهرست معاملات") {
+            show()
+        }
+
+        addWarning(
+            "تمام معاملات این بخش آزمایشی هستند. " +
+                "قیمت‌ها دستی وارد می‌شوند و سفارش واقعی ارسال نمی‌شود."
+        )
+    }
+
+    private fun showAddTradeDialog() {
+        val layout = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(8))
+        }
+
+        val symbol = addInput(layout, "نماد، مانند BTCUSDT")
+        val entry = addInput(layout, "قیمت ورود")
+        val stop = addInput(layout, "حد ضرر")
+        val target = addInput(layout, "حد سود")
+        val quantity = addInput(layout, "حجم معامله")
+
+        val direction = android.widget.RadioGroup(activity).apply {
+            orientation = android.widget.RadioGroup.HORIZONTAL
+        }
+
+        val buy = android.widget.RadioButton(activity).apply {
+            text = "خرید"
+            id = View.generateViewId()
+            isChecked = true
+        }
+
+        val sell = android.widget.RadioButton(activity).apply {
+            text = "فروش"
+            id = View.generateViewId()
+        }
+
+        direction.addView(buy)
+        direction.addView(sell)
+        layout.addView(direction)
+
+        val scroll = android.widget.ScrollView(activity).apply {
+            addView(layout)
+        }
+
+        AlertDialog.Builder(activity)
+            .setTitle("ثبت معامله آزمایشی")
+            .setView(scroll)
+            .setPositiveButton("ثبت معامله", null)
+            .setNegativeButton("انصراف", null)
+            .create()
+            .also { dialog ->
+                dialog.setOnShowListener {
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                        .setOnClickListener {
+
+                            val e = entry.text.toString().toDoubleOrNull()
+                            val s = stop.text.toString().toDoubleOrNull()
+                            val t = target.text.toString().toDoubleOrNull()
+                            val q = quantity.text.toString().toDoubleOrNull()
+
+                            if (
+                                symbol.text.isNullOrBlank() ||
+                                e == null || s == null ||
+                                t == null || q == null
+                            ) {
+                                Toast.makeText(
+                                    activity,
+                                    "تمام اطلاعات را به‌درستی وارد کن.",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                                return@setOnClickListener
+                            }
+
+                            val type = if (buy.isChecked) {
+                                TradeType.BUY
+                            } else {
+                                TradeType.SELL
+                            }
+
+                            val success = TradeManager.addTrade(
+                                prefs,
+                                symbol.text.toString(),
+                                type,
+                                e,
+                                s,
+                                t,
+                                q
+                            )
+
+                            if (success) {
+                                dialog.dismiss()
+                                show()
+                                Toast.makeText(
+                                    activity,
+                                    "معامله ثبت شد.",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            } else {
+                                Toast.makeText(
+                                    activity,
+                                    "اطلاعات معامله یا ترتیب حد ضرر و حد سود نامعتبر است.",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
+                        }
+                }
+                dialog.show()
+            }
+    }
+
+    private fun addInput(
+        parent: LinearLayout,
+        hint: String
+    ): EditText {
+        val input = EditText(activity).apply {
+            this.hint = hint
+            textSize = 15f
+            inputType =
+                InputType.TYPE_CLASS_NUMBER or
+                InputType.TYPE_NUMBER_FLAG_DECIMAL
+            setSingleLine(true)
+        }
+
+        parent.addView(
+            input,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(52)
+            )
+        )
+
+        return input
+    }
+
+    private fun showTradeCard(trade: Trade) {
+        val direction = if (trade.type == TradeType.BUY) "خرید" else "فروش"
+
+        val status = if (trade.status == TradeStatus.OPEN) {
+            "باز"
+        } else {
+            "بسته‌شده"
+        }
+
+        val message = buildString {
+            append("نوع: $direction\n")
+            append("وضعیت: $status\n")
+            append("قیمت ورود: ${formatMoney(trade.entryPrice)}\n")
+            append("حد ضرر: ${formatMoney(trade.stopLoss)}\n")
+            append("حد سود: ${formatMoney(trade.takeProfit)}\n")
+            append("حجم: ${formatMoney(trade.quantity)}\n")
+
+            if (trade.status == TradeStatus.CLOSED) {
+                append("قیمت خروج: ${formatMoney(trade.exitPrice)}\n")
+                append("سود و زیان: ${formatMoney(trade.profitLoss)}\n")
+            }
+
+            append("زمان ثبت: ${trade.date}")
+        }
+
+        addCard(trade.symbol, message)
+
+        if (trade.status == TradeStatus.OPEN) {
+            addButton("بستن معامله ${trade.symbol}") {
+                showCloseDialog(trade)
+            }
+        }
+    }
+
+    private fun showCloseDialog(trade: Trade) {
+        val input = EditText(activity).apply {
+            hint = "قیمت خروج"
+            inputType =
+                InputType.TYPE_CLASS_NUMBER or
+                InputType.TYPE_NUMBER_FLAG_DECIMAL
+            setSingleLine(true)
+        }
+
+        AlertDialog.Builder(activity)
+            .setTitle("بستن معامله ${trade.symbol}")
+            .setMessage("قیمت خروج را وارد کن:")
+            .setView(input)
+            .setPositiveButton("ثبت خروج") { _, _ ->
+                val exit = input.text.toString().toDoubleOrNull()
+
+                if (exit == null || !exit.isFinite() || exit <= 0.0) {
+                    Toast.makeText(
+                        activity,
+                        "قیمت خروج معتبر نیست.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    return@setPositiveButton
+                }
+
+                val success = TradeManager.closeTrade(
+                    prefs,
+                    trade.id,
+                    exit
+                )
+
+                if (success) {
+                    show()
+                    Toast.makeText(
+                        activity,
+                        "معامله بسته شد.",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+            .setNegativeButton("انصراف", null)
+            .show()
+    }
+
+    private fun addTitle(text: String) {
+        val view = TextView(activity).apply {
+            this.text = text
+            textSize = 19f
+            setTextColor(Color.rgb(20, 42, 75))
+            setPadding(0, dp(18), 0, dp(10))
+        }
+
+        container.addView(view)
+    }
+
+    private fun addCard(title: String, message: String) {
+        val card = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            setBackgroundColor(Color.WHITE)
+        }
+
+        val heading = TextView(activity).apply {
+            text = title
+            textSize = 17f
+            setTextColor(Color.rgb(20, 65, 110))
+        }
+
+        val body = TextView(activity).apply {
+            text = message
+            textSize = 14f
+            setTextColor(Color.DKGRAY)
+            setPadding(0, dp(8), 0, 0)
+        }
+
+        card.addView(heading)
+        card.addView(body)
+
+        val params = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+
+        params.setMargins(0, 0, 0, dp(10))
+        container.addView(card, params)
+    }
+
+    private fun addButton(
+        text: String,
+        action: () -> Unit
+    ) {
+        val button = Button(activity).apply {
+            this.text = text
+            setOnClickListener { action() }
+        }
+
+        container.addView(
+            button,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        )
+    }
+
+    private fun addWarning(message: String) {
+        val warning = TextView(activity).apply {
+            text = message
+            textSize = 13f
+            setTextColor(Color.rgb(130, 75, 10))
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            setBackgroundColor(Color.rgb(255, 242, 215))
+        }
+
+        container.addView(warning)
+    }
+
+    private fun formatMoney(value: Double): String {
+        return String.format(Locale.US, "%.4f", value)
+    }
+}
