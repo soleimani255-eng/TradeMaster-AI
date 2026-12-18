@@ -26,7 +26,7 @@ import kotlin.math.max
 
 class MainActivity : Activity() {
 
-    private val appVersion = "0.9"
+    private val appVersion = "1.0"
     private val prefsName = "trademaster_history"
     private val historyKey = "signals"
 
@@ -97,6 +97,7 @@ class MainActivity : Activity() {
         addNavButton(navigation, "سیگنال‌ها") { showSignals() }
         addNavButton(navigation, "تاریخچه") { showHistory() }
         addNavButton(navigation, "ریسک") { showRisk() }
+        addNavButton(navigation, "معاملات") { showTrades() }
 
         root.addView(navigation)
         setContentView(root)
@@ -109,7 +110,7 @@ class MainActivity : Activity() {
     ) {
         val button = Button(this).apply {
             this.text = text
-            textSize = 11f
+            textSize = 10f
             setOnClickListener { action() }
         }
 
@@ -149,6 +150,10 @@ class MainActivity : Activity() {
             showRisk()
         }
 
+        addActionButton("مدیریت معاملات") {
+            showTrades()
+        }
+
         addActionButton("اندیکاتورهای تکنیکال") {
             showTechnical()
         }
@@ -156,6 +161,11 @@ class MainActivity : Activity() {
         addWarning(
             "توجه: داده‌های این نسخه آزمایشی هستند و به بازار زنده متصل نیستند."
         )
+    }
+
+    private fun showTrades() {
+        setupScreen("مدیریت معاملات")
+        TradeScreen(this, content).show()
     }
 
     private fun showSignals() {
@@ -229,6 +239,10 @@ class MainActivity : Activity() {
             showHistory()
         }
 
+        addActionButton("ثبت معامله آزمایشی") {
+            showTrades()
+        }
+
         addActionButton("بازگشت به صفحه اصلی") {
             showHome()
         }
@@ -237,7 +251,7 @@ class MainActivity : Activity() {
             "این نتیجه صرفاً تحلیل داده‌های ساختگی است و سفارش واقعی ارسال نمی‌شود."
         )
     }
-
+    
     private fun showHistory() {
         setupScreen("تاریخچه سیگنال‌ها")
 
@@ -477,7 +491,7 @@ class MainActivity : Activity() {
 
         return input
     }
-
+    
     private fun addCardTo(
         parent: LinearLayout,
         title: String,
@@ -531,10 +545,15 @@ class MainActivity : Activity() {
         val macdData =
             TechnicalIndicators.calculateMacd(prices)
 
-        if (rsiValues.isEmpty() || macdData.first.isEmpty() ||
+        if (
+            rsiValues.isEmpty() ||
+            macdData.first.isEmpty() ||
             macdData.second.isEmpty()
         ) {
-            addCard("داده کافی نیست", "برای محاسبه اندیکاتورها داده بیشتری لازم است.")
+            addCard(
+                "داده کافی نیست",
+                "برای محاسبه اندیکاتورها داده بیشتری لازم است."
+            )
         } else {
             addCard(
                 "RSI",
@@ -556,8 +575,13 @@ class MainActivity : Activity() {
                 "RSI برای بررسی قدرت حرکت قیمت و MACD برای بررسی روند و شتاب حرکت استفاده می‌شود."
             )
 
-            content.addView(IndicatorChartView(rsiValues, "نمودار RSI"))
-            content.addView(IndicatorChartView(macdData.first, "نمودار MACD"))
+            content.addView(
+                IndicatorChartView(rsiValues, "نمودار RSI")
+            )
+
+            content.addView(
+                IndicatorChartView(macdData.first, "نمودار MACD")
+            )
         }
 
         addActionButton("بازگشت به صفحه اصلی") {
@@ -670,7 +694,7 @@ class MainActivity : Activity() {
             paint.style = Paint.Style.FILL
         }
     }
-
+    
     private inner class IndicatorChartView(
         private val values: List<Double>,
         private val chartTitle: String
@@ -678,7 +702,7 @@ class MainActivity : Activity() {
 
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 
-                init {
+        init {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 180.dp()
