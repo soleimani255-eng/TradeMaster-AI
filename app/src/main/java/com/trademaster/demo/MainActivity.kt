@@ -1,4 +1,3 @@
-
 package com.trademaster.demo
 
 import android.app.Activity
@@ -28,21 +27,24 @@ import kotlin.math.max
 
 class MainActivity : Activity() {
 
-    private val appVersion = "1.0"
+    private val appVersion = "1.1"
+
     private val prefsName = "trademaster_history"
     private val historyKey = "signals"
 
     private lateinit var content: LinearLayout
 
     private val prices = listOf(
-        100.0, 101.0, 99.5, 102.0, 103.0,
-        102.5, 104.0, 105.0, 103.5, 106.0,
-        107.0, 106.5, 108.0, 109.0, 108.5,
-        110.0, 111.0, 109.5, 112.0, 113.0,
-        112.5, 114.0, 115.0, 114.0, 116.0,
-        117.0, 116.5, 118.0, 119.0, 120.0,
-        119.0, 121.0, 122.0, 121.5, 123.0,
-        124.0, 123.5, 125.0, 126.0, 127.0
+        42000.0, 42150.0, 41980.0, 42300.0,
+        42500.0, 42400.0, 42700.0, 42900.0,
+        42800.0, 43100.0, 43300.0, 43200.0,
+        43500.0, 43800.0, 43600.0, 43900.0,
+        44100.0, 44000.0, 44300.0, 44500.0,
+        44400.0, 44700.0, 44900.0, 44800.0,
+        45100.0, 45300.0, 45200.0, 45500.0,
+        45700.0, 45600.0, 45900.0, 46100.0,
+        46000.0, 46300.0, 46500.0, 46400.0,
+        46700.0, 46900.0, 46800.0, 47100.0
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -54,21 +56,24 @@ class MainActivity : Activity() {
         return (this * resources.displayMetrics.density).toInt()
     }
 
-    // این تابع فقط یک بار در فایل تعریف شده است.
     private fun setupScreen(title: String) {
+
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.rgb(245, 247, 250))
         }
 
-        // رعایت فضای نوار پایین گوشی و بریدگی صفحه
         root.setOnApplyWindowInsetsListener { view, insets ->
+
             val bottomInset = if (Build.VERSION.SDK_INT >= 30) {
+
                 insets.getInsets(
                     WindowInsets.Type.navigationBars() or
                         WindowInsets.Type.displayCutout()
                 ).bottom
+
             } else {
+
                 @Suppress("DEPRECATION")
                 insets.systemWindowInsetBottom
             }
@@ -78,30 +83,41 @@ class MainActivity : Activity() {
         }
 
         val header = TextView(this).apply {
-            text = "TradeMaster AI | نسخه $appVersion\n$title"
-            textSize = 20f
-            setTextColor(Color.WHITE)
+            text = "TradeMaster AI | $title"
+            textSize = 19f
             gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
             setPadding(12.dp(), 18.dp(), 12.dp(), 18.dp())
             setBackgroundColor(Color.rgb(20, 42, 75))
         }
 
-        root.addView(header)
+        root.addView(
+            header,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        )
 
-        val scroll = ScrollView(this).apply {
+        val scrollView = ScrollView(this).apply {
             clipToPadding = false
             isFillViewport = true
         }
 
         content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(14.dp(), 14.dp(), 14.dp(), 24.dp())
+            setPadding(
+                14.dp(),
+                14.dp(),
+                14.dp(),
+                24.dp()
+            )
         }
 
-        scroll.addView(content)
+        scrollView.addView(content)
 
         root.addView(
-            scroll,
+            scrollView,
             LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 0,
@@ -111,65 +127,98 @@ class MainActivity : Activity() {
 
         val navigation = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(4.dp(), 6.dp(), 4.dp(), 6.dp())
-            setBackgroundColor(Color.WHITE)
+            setBackgroundColor(Color.rgb(20, 42, 75))
+            gravity = Gravity.CENTER
         }
 
         addNavButton(navigation, "خانه") { showHome() }
-        addNavButton(navigation, "سیگنال‌ها") { showSignals() }
+        addNavButton(navigation, "سیگنال") { showSignals() }
         addNavButton(navigation, "تاریخچه") { showHistory() }
         addNavButton(navigation, "ریسک") { showRisk() }
         addNavButton(navigation, "معاملات") { showTrades() }
 
-        root.addView(navigation)
+        root.addView(
+            navigation,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        )
+
         setContentView(root)
         root.requestApplyInsets()
     }
 
     private fun addNavButton(
         parent: LinearLayout,
-        text: String,
+        title: String,
         action: () -> Unit
     ) {
+
         val button = Button(this).apply {
-            this.text = text
+            text = title
             textSize = 10f
+            setTextColor(Color.WHITE)
+            setBackgroundColor(Color.TRANSPARENT)
             setOnClickListener { action() }
         }
 
         parent.addView(
             button,
-            LinearLayout.LayoutParams(0, 48.dp(), 1f)
+            LinearLayout.LayoutParams(
+                0,
+                52.dp(),
+                1f
+            )
         )
     }
 
-    fun showHome() {
+    private fun showHome() {
+
         setupScreen("داشبورد")
 
-        addCard("وضعیت سامانه", "سامانه در حالت آزمایشی فعال است.")
-        addCard("نسخه نرم‌افزار", "TradeMaster AI نسخه $appVersion")
+        addCard(
+            "خوش آمدید",
+            "دستیار هوشمند تحلیل و مدیریت معاملات"
+        )
+
+        addCard(
+            "نسخه برنامه",
+            appVersion
+        )
+
+        addCard(
+            "وضعیت اتصال",
+            "دریافت اطلاعات بازار رمزارزها از Binance"
+        )
 
         addCard(
             "قیمت نمونه",
-            "آخرین قیمت آزمایشی: ${formatPrice(prices.last())}"
+            formatPrice(prices.last())
         )
 
         addCard(
-            "نمودار قیمت",
-            "نمودار بر اساس داده‌های نمونه رسم شده است."
+            "نمودار قیمت آزمایشی",
+            "نمودار زیر صرفاً برای نمایش عملکرد برنامه است."
         )
 
-        content.addView(PriceChartView(prices))
+        content.addView(
+            PriceChartView(prices)
+        )
 
-        addActionButton("شروع تحلیل هوشمند") {
+        addActionButton("بازار رمزارزها") {
+            showCryptoMarket()
+        }
+
+        addActionButton("تحلیل و دریافت سیگنال") {
             showSignals()
         }
 
-        addActionButton("مشاهده تاریخچه سیگنال‌ها") {
+        addActionButton("تاریخچه سیگنال‌ها") {
             showHistory()
         }
 
-        addActionButton("مدیریت ریسک و محاسبه حجم") {
+        addActionButton("مدیریت ریسک") {
             showRisk()
         }
 
@@ -182,7 +231,8 @@ class MainActivity : Activity() {
         }
 
         addWarning(
-            "توجه: داده‌های این نسخه آزمایشی هستند و به بازار زنده متصل نیستند."
+            "اطلاعات نمودار نمونه است. " +
+                "برای تحلیل واقعی باید از داده‌های بازار استفاده شود."
         )
     }
 
@@ -192,173 +242,151 @@ class MainActivity : Activity() {
     }
 
     private fun showSignals() {
-        setupScreen("تحلیل هوشمند")
 
-        val result = try {
-            SignalEngine.analyze(prices)
-        } catch (e: Exception) {
-            addCard("خطا در تحلیل", e.message ?: "تحلیل انجام نشد.")
-            addActionButton("بازگشت به صفحه اصلی") {
-                showHome()
-            }
-            return
-        }
+        setupScreen("سیگنال‌های معاملاتی")
 
-        val signalText = when (result.type) {
+        val result = SignalEngine.analyze(prices)
+
+        val signalName = when (result.type) {
             SignalType.BUY -> "خرید"
             SignalType.SELL -> "فروش"
             SignalType.HOLD -> "انتظار"
         }
 
-        val signalColor = when (result.type) {
-            SignalType.BUY -> Color.rgb(20, 130, 75)
-            SignalType.SELL -> Color.rgb(190, 55, 55)
-            SignalType.HOLD -> Color.rgb(190, 130, 20)
-        }
+        addCard("نوع سیگنال", signalName)
 
-        val signalView = TextView(this).apply {
-            text = "سیگنال فعلی: $signalText\nامتیاز تحلیل: ${result.score} از 100"
-            textSize = 21f
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            setPadding(12.dp(), 24.dp(), 12.dp(), 24.dp())
-            setBackgroundColor(signalColor)
-        }
+        addCard(
+            "امتیاز تحلیل",
+            result.score.toString()
+        )
 
-        content.addView(signalView)
-
-        addCard("قیمت ورود", formatPrice(result.entryPrice))
+        addCard(
+            "قیمت ورود",
+            formatPrice(result.entryPrice)
+        )
 
         addCard(
             "حد ضرر",
-            result.stopLoss?.let { formatPrice(it) } ?: "تعیین نشده"
+            formatPrice(result.stopLoss)
         )
 
         addCard(
             "حد سود",
-            result.takeProfit?.let { formatPrice(it) } ?: "تعیین نشده"
+            formatPrice(result.takeProfit)
         )
 
-        addCard("RSI", String.format(Locale.US, "%.2f", result.rsi))
-        addCard("MACD", String.format(Locale.US, "%.4f", result.macd))
+        addCard(
+            "RSI",
+            formatPrice(result.rsi)
+        )
 
         addCard(
-            "خط سیگنال MACD",
-            String.format(Locale.US, "%.4f", result.signalLine)
+            "MACD",
+            formatPrice(result.macd)
+        )
+
+        addCard(
+            "خط سیگنال",
+            formatPrice(result.signalLine)
         )
 
         addCard(
             "دلایل تحلیل",
-            result.reasons.joinToString("\n") { "• $it" }
+            result.reasons.joinToString("\n")
         )
 
         saveSignal(result)
 
-        addActionButton("تحلیل مجدد") {
-            showSignals()
-        }
-
-        addActionButton("مشاهده تاریخچه") {
-            showHistory()
-        }
-
-        addActionButton("ثبت معامله آزمایشی") {
-            showTrades()
-        }
+        addWarning(
+            "این سیگنال بر اساس داده‌های آزمایشی تولید شده " +
+                "و سفارش واقعی ثبت نمی‌کند."
+        )
 
         addActionButton("بازگشت به صفحه اصلی") {
             showHome()
         }
-
-        addWarning(
-            "این نتیجه صرفاً تحلیل داده‌های ساختگی است و سفارش واقعی ارسال نمی‌شود."
-        )
     }
 
     private fun saveSignal(result: SignalResult) {
-        val history = getHistory()
+
+        val prefs = getSharedPreferences(
+            prefsName,
+            MODE_PRIVATE
+        )
+
+        val history = getHistory().let {
+            JSONArray(it)
+        }
 
         val item = JSONObject().apply {
             put("type", result.type.name)
             put("score", result.score)
             put("entry", result.entryPrice)
-            put(
-                "date",
-                SimpleDateFormat(
-                    "yyyy/MM/dd - HH:mm:ss",
-                    Locale.getDefault()
-                ).format(Date())
-            )
+            put("stop", result.stopLoss)
+            put("target", result.takeProfit)
+            put("date", SimpleDateFormat(
+                "yyyy/MM/dd - HH:mm:ss",
+                Locale.getDefault()
+            ).format(Date()))
         }
 
         history.put(item)
 
-        while (history.length() > 100) {
-            history.remove(0)
-        }
-
-        getSharedPreferences(prefsName, MODE_PRIVATE)
-            .edit()
+        prefs.edit()
             .putString(historyKey, history.toString())
             .apply()
     }
 
-    private fun getHistory(): JSONArray {
-        val saved = getSharedPreferences(prefsName, MODE_PRIVATE)
-            .getString(historyKey, "[]")
+    private fun getHistory(): String {
 
-        return try {
-            JSONArray(saved)
-        } catch (e: Exception) {
-            JSONArray()
-        }
+        return getSharedPreferences(
+            prefsName,
+            MODE_PRIVATE
+        ).getString(historyKey, "[]") ?: "[]"
     }
 
     private fun showHistory() {
+
         setupScreen("تاریخچه سیگنال‌ها")
 
-        val history = getHistory()
+        val history = JSONArray(getHistory())
 
         if (history.length() == 0) {
+
             addCard(
-                "تاریخچه خالی است",
-                "هنوز هیچ سیگنالی ذخیره نشده است. ابتدا تحلیل هوشمند را اجرا کن."
+                "تاریخچه",
+                "هنوز سیگنالی ثبت نشده است."
             )
+
         } else {
-            addCard(
-                "تعداد سیگنال‌های ذخیره‌شده",
-                history.length().toString()
-            )
 
-            for (index in history.length() - 1 downTo 0) {
-                val item = history.optJSONObject(index) ?: continue
+            for (i in history.length() - 1 downTo 0) {
 
-                val type = when (item.optString("type")) {
+                val item = history.getJSONObject(i)
+
+                val type = when (
+                    item.optString("type")
+                ) {
                     "BUY" -> "خرید"
                     "SELL" -> "فروش"
                     else -> "انتظار"
                 }
 
-                val score = item.optInt("score", 0)
-                val entry = item.optDouble("entry", 0.0)
-                val date = item.optString("date", "نامشخص")
+                val message =
+                    "نوع: $type\n" +
+                    "امتیاز: ${item.optInt("score")}\n" +
+                    "قیمت ورود: ${formatPrice(item.optDouble("entry"))}\n" +
+                    "تاریخ: ${item.optString("date")}"
 
-                val details = """
-                    نوع سیگنال: $type
-
-                    امتیاز تحلیل: $score از 100
-
-                    قیمت ورود: ${formatPrice(entry)}
-
-                    تاریخ ثبت: $date
-                """.trimIndent()
-
-                addCard("سیگنال شماره ${index + 1}", details)
+                addCard(
+                    "سیگنال ${i + 1}",
+                    message
+                )
             }
+        }
 
-            addActionButton("پاک کردن تمام تاریخچه") {
-                confirmClearHistory()
-            }
+        addActionButton("پاک کردن تاریخچه") {
+            confirmClearHistory()
         }
 
         addActionButton("بازگشت به صفحه اصلی") {
@@ -367,115 +395,113 @@ class MainActivity : Activity() {
     }
 
     private fun confirmClearHistory() {
+
         AlertDialog.Builder(this)
             .setTitle("پاک کردن تاریخچه")
-            .setMessage("آیا از حذف تمام سیگنال‌های ذخیره‌شده مطمئن هستید؟")
+            .setMessage("آیا از پاک کردن تمام تاریخچه مطمئن هستید؟")
             .setPositiveButton("بله") { _, _ ->
-                getSharedPreferences(prefsName, MODE_PRIVATE)
-                    .edit()
-                    .remove(historyKey)
+
+                getSharedPreferences(
+                    prefsName,
+                    MODE_PRIVATE
+                ).edit()
+                    .putString(historyKey, "[]")
                     .apply()
+
                 showHistory()
             }
-            .setNegativeButton("انصراف", null)
+            .setNegativeButton("خیر", null)
             .show()
-    }
-    
-    private fun showRisk() {
-        setupScreen("مدیریت ریسک و محاسبه حجم")
+    }    private fun showRisk() {
+
+        setupScreen("مدیریت ریسک")
 
         addCard(
             "ماشین‌حساب مدیریت ریسک",
-            "سرمایه، درصد ریسک، قیمت ورود و حد ضرر را وارد کن."
+            "اطلاعات معامله را وارد کنید تا حجم پیشنهادی محاسبه شود."
         )
 
-        val capitalInput = addNumberInput("سرمایه کل حساب", "مثلاً 10000")
-        val riskInput = addNumberInput("درصد ریسک هر معامله", "مثلاً 1")
-        val entryInput = addNumberInput("قیمت ورود", "مثلاً 100")
-        val stopInput = addNumberInput("قیمت حد ضرر", "مثلاً 95")
+        val capitalInput = addNumberInput(
+            "سرمایه کل حساب",
+            "10000"
+        )
 
-        val resultContainer = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
+        val riskInput = addNumberInput(
+            "درصد ریسک هر معامله",
+            "1"
+        )
+
+        val entryInput = addNumberInput(
+            "قیمت ورود",
+            "100"
+        )
+
+        val stopInput = addNumberInput(
+            "قیمت حد ضرر",
+            "95"
+        )
+
+        val resultView = TextView(this).apply {
+            textSize = 15f
+            setTextColor(Color.rgb(25, 45, 70))
+            setPadding(12.dp(), 16.dp(), 12.dp(), 16.dp())
         }
 
-        content.addView(resultContainer)
+        content.addView(resultView)
 
-        addActionButton("محاسبه حجم مجاز معامله") {
+        addActionButton("محاسبه حجم معامله") {
 
             val capital = capitalInput.text.toString().toDoubleOrNull()
             val riskPercent = riskInput.text.toString().toDoubleOrNull()
             val entry = entryInput.text.toString().toDoubleOrNull()
             val stop = stopInput.text.toString().toDoubleOrNull()
 
-            val error = when {
-                capital == null || !capital.isFinite() || capital <= 0.0 ->
-                    "سرمایه کل باید عددی بزرگ‌تر از صفر باشد."
+            if (
+                capital == null ||
+                riskPercent == null ||
+                entry == null ||
+                stop == null ||
+                capital <= 0 ||
+                riskPercent <= 0 ||
+                riskPercent > 100 ||
+                entry <= 0 ||
+                stop <= 0 ||
+                entry == stop
+            ) {
 
-                riskPercent == null || !riskPercent.isFinite() ||
-                    riskPercent <= 0.0 || riskPercent > 100.0 ->
-                    "درصد ریسک باید بیشتر از صفر و حداکثر ۱۰۰ باشد."
+                resultView.text =
+                    "لطفاً مقادیر معتبر وارد کنید."
 
-                entry == null || !entry.isFinite() || entry <= 0.0 ->
-                    "قیمت ورود معتبر نیست."
-
-                stop == null || !stop.isFinite() || stop <= 0.0 ->
-                    "قیمت حد ضرر معتبر نیست."
-
-                entry != null && stop != null &&
-                    abs(entry - stop) < 0.0000001 ->
-                    "قیمت ورود و حد ضرر نباید برابر باشند."
-
-                else -> null
-            }
-
-            if (error != null) {
-                AlertDialog.Builder(this)
-                    .setTitle("اطلاعات نامعتبر")
-                    .setMessage(error)
-                    .setPositiveButton("متوجه شدم", null)
-                    .show()
-                return@addActionButton
-            }
-
-            val validCapital = capital ?: return@addActionButton
-            val validRisk = riskPercent ?: return@addActionButton
-            val validEntry = entry ?: return@addActionButton
-            val validStop = stop ?: return@addActionButton
-
-            val riskAmount = validCapital * validRisk / 100.0
-            val distance = abs(validEntry - validStop)
-            val quantity = riskAmount / distance
-            val positionValue = quantity * validEntry
-            val investedPercent = positionValue / validCapital * 100.0
-
-            val resultText = """
-                مبلغ ریسک مجاز: ${formatPrice(riskAmount)}
-
-                فاصله قیمت ورود تا حد ضرر: ${formatPrice(distance)}
-
-                حجم پیشنهادی معامله: ${formatQuantity(quantity)}
-
-                ارزش کل معامله: ${formatPrice(positionValue)}
-
-                درصد سرمایه درگیر: ${formatNumber(investedPercent)}٪
-            """.trimIndent()
-
-            resultContainer.removeAllViews()
-
-            addCardTo(
-                resultContainer,
-                "نتیجه محاسبه",
-                resultText
-            )
-
-            val warning = if (positionValue > validCapital) {
-                "هشدار: ارزش معامله از سرمایه حساب بیشتر است. " +
-                    "برای اجرای واقعی باید اهرم، وجه تضمین و محدودیت‌های بازار بررسی شوند."
             } else {
-                "محاسبه انجام شد. این نتیجه صرفاً بر اساس اطلاعات واردشده است."
-            }
 
-            addCardTo(resultContainer, "وضعیت", warning)
+                val riskAmount =
+                    capital * riskPercent / 100.0
+
+                val distance = abs(entry - stop)
+
+                val quantity =
+                    riskAmount / distance
+
+                val positionValue =
+                    quantity * entry
+
+                val investedPercent =
+                    positionValue / capital * 100.0
+
+                resultView.text =
+                    "مبلغ ریسک مجاز: ${formatNumber(riskAmount)}\n\n" +
+                    "فاصله ورود تا حد ضرر: ${formatNumber(distance)}\n\n" +
+                    "حجم پیشنهادی: ${formatQuantity(quantity)}\n\n" +
+                    "ارزش کل معامله: ${formatNumber(positionValue)}\n\n" +
+                    "درصد سرمایه درگیر: ${formatNumber(investedPercent)}٪"
+
+                if (positionValue > capital) {
+
+                    addWarning(
+                        "هشدار: ارزش معامله از سرمایه حساب بیشتر است."
+                    )
+                }
+            }
         }
 
         addActionButton("پاک کردن ورودی‌ها") {
@@ -483,12 +509,12 @@ class MainActivity : Activity() {
             riskInput.setText("")
             entryInput.setText("")
             stopInput.setText("")
-            resultContainer.removeAllViews()
+            resultView.text = ""
         }
 
         addWarning(
-            "این ابزار هزینه کارمزد، لغزش قیمت، گپ بازار و اهرم را محاسبه نمی‌کند. " +
-                "نتیجه آن سفارش معاملاتی نیست."
+            "این محاسبه آموزشی است و هنوز " +
+                "کارمزد، اهرم، ارزش قرارداد و لغزش قیمت را لحاظ نمی‌کند."
         )
 
         addActionButton("بازگشت به صفحه اصلی") {
@@ -498,36 +524,28 @@ class MainActivity : Activity() {
 
     private fun addNumberInput(
         title: String,
-        hintText: String
+        defaultValue: String
     ): EditText {
+
         val label = TextView(this).apply {
             text = title
-            textSize = 15f
-            setTextColor(Color.rgb(25, 55, 90))
-            setPadding(2.dp(), 10.dp(), 2.dp(), 5.dp())
+            textSize = 14f
+            setTextColor(Color.rgb(30, 45, 65))
         }
 
         content.addView(label)
 
         val input = EditText(this).apply {
-            hint = hintText
-            textSize = 16f
+            setSingleLine(true)
             inputType =
                 InputType.TYPE_CLASS_NUMBER or
                     InputType.TYPE_NUMBER_FLAG_DECIMAL or
                     InputType.TYPE_NUMBER_FLAG_SIGNED
-            setSingleLine(true)
-            setPadding(12.dp(), 10.dp(), 12.dp(), 10.dp())
-            setBackgroundColor(Color.WHITE)
+            setText(defaultValue)
+            textSize = 16f
         }
 
-        content.addView(
-            input,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                54.dp()
-            )
-        )
+        content.addView(input)
 
         return input
     }
@@ -537,39 +555,46 @@ class MainActivity : Activity() {
         title: String,
         message: String
     ) {
+
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(16.dp(), 14.dp(), 16.dp(), 14.dp())
+            setPadding(
+                14.dp(),
+                12.dp(),
+                14.dp(),
+                12.dp()
+            )
             setBackgroundColor(Color.WHITE)
         }
 
-        val heading = TextView(this).apply {
+        val titleView = TextView(this).apply {
             text = title
-            textSize = 17f
-            setTextColor(Color.rgb(25, 55, 90))
+            textSize = 16f
+            setTextColor(Color.rgb(20, 42, 75))
         }
 
-        val body = TextView(this).apply {
+        val messageView = TextView(this).apply {
             text = message
             textSize = 14f
-            setTextColor(Color.rgb(55, 65, 75))
+            setTextColor(Color.DKGRAY)
             setPadding(0, 8.dp(), 0, 0)
         }
 
-        card.addView(heading)
-        card.addView(body)
+        card.addView(titleView)
+        card.addView(messageView)
 
         val params = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
         )
 
-        params.setMargins(0, 0, 0, 12.dp())
+        params.setMargins(0, 5.dp(), 0, 8.dp())
+
         parent.addView(card, params)
     }
 
     private fun formatQuantity(value: Double): String {
-        return String.format(Locale.US, "%.4f", value)
+        return String.format(Locale.US, "%.6f", value)
     }
 
     private fun formatNumber(value: Double): String {
@@ -577,50 +602,57 @@ class MainActivity : Activity() {
     }
 
     private fun showTechnical() {
+
         setupScreen("اندیکاتورهای تکنیکال")
 
-        val rsiValues =
-            TechnicalIndicators.calculateRsi(prices, 14)
+        val rsiData =
+            TechnicalIndicators.calculateRsi(prices)
 
         val macdData =
             TechnicalIndicators.calculateMacd(prices)
 
-        if (
-            rsiValues.isEmpty() ||
-            macdData.first.isEmpty() ||
-            macdData.second.isEmpty()
-        ) {
-            addCard(
-                "داده کافی نیست",
-                "برای محاسبه اندیکاتورها داده بیشتری لازم است."
-            )
-        } else {
-            addCard(
-                "RSI",
-                String.format(Locale.US, "%.2f", rsiValues.last())
-            )
+        addCard(
+            "RSI",
+            if (rsiData.isNotEmpty()) {
+                formatPrice(rsiData.last())
+            } else {
+                "اطلاعات کافی نیست"
+            }
+        )
 
-            addCard(
-                "MACD",
-                String.format(Locale.US, "%.4f", macdData.first.last())
-            )
+        addCard(
+            "MACD",
+            if (macdData.first.isNotEmpty()) {
+                formatPrice(macdData.first.last())
+            } else {
+                "اطلاعات کافی نیست"
+            }
+        )
 
-            addCard(
-                "خط سیگنال",
-                String.format(Locale.US, "%.4f", macdData.second.last())
-            )
+        addCard(
+            "Signal Line",
+            if (macdData.second.isNotEmpty()) {
+                formatPrice(macdData.second.last())
+            } else {
+                "اطلاعات کافی نیست"
+            }
+        )
 
-            addCard(
-                "توضیح",
-                "RSI برای بررسی قدرت حرکت قیمت و MACD برای بررسی روند و شتاب حرکت استفاده می‌شود."
-            )
-
+        if (rsiData.isNotEmpty()) {
             content.addView(
-                IndicatorChartView(rsiValues, "نمودار RSI")
+                IndicatorChartView(
+                    rsiData,
+                    "نمودار RSI"
+                )
             )
+        }
 
+        if (macdData.first.isNotEmpty()) {
             content.addView(
-                IndicatorChartView(macdData.first, "نمودار MACD")
+                IndicatorChartView(
+                    macdData.first,
+                    "نمودار MACD"
+                )
             )
         }
 
@@ -629,16 +661,177 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun addCard(title: String, message: String) {
+    private fun showCryptoMarket() {
+
+        setupScreen("بازار رمزارزها")
+
+        addWarning(
+            "اطلاعات از بازار Binance دریافت می‌شود. " +
+                "داده‌ها مربوط به کندل‌های یک‌ساعته هستند. " +
+                "آخرین کندل ممکن است هنوز بسته نشده باشد."
+        )
+
+        fun createMarketView(title: String): TextView {
+
+            val view = TextView(this).apply {
+                text = "$title\nدر حال دریافت اطلاعات..."
+                textSize = 15f
+                setTextColor(Color.rgb(25, 45, 70))
+                setPadding(
+                    16.dp(),
+                    18.dp(),
+                    16.dp(),
+                    18.dp()
+                )
+                setBackgroundColor(Color.WHITE)
+            }
+
+            val params = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+
+            params.setMargins(
+                0,
+                6.dp(),
+                0,
+                10.dp()
+            )
+
+            content.addView(view, params)
+
+            return view
+        }
+
+        val btcView =
+            createMarketView("بیت‌کوین (BTC)")
+
+        val ethView =
+            createMarketView("اتریوم (ETH)")
+
+        fun loadMarket() {
+
+            btcView.text =
+                "بیت‌کوین (BTC)\nدر حال دریافت اطلاعات..."
+
+            ethView.text =
+                "اتریوم (ETH)\nدر حال دریافت اطلاعات..."
+
+            CryptoMarketData.fetchKlines(
+                "BTCUSDT",
+                "1h",
+                100
+            ) { candles, error ->
+
+                if (
+                    error != null ||
+                    candles == null ||
+                    candles.size < 2
+                ) {
+
+                    btcView.text =
+                        "بیت‌کوین\nخطا: ${error ?: "اطلاعات کافی دریافت نشد"}"
+
+                } else {
+
+                    val latest = candles.last()
+                    val previous =
+                        candles[candles.size - 2]
+
+                    val change =
+                        (
+                            (latest.close - previous.close) /
+                                previous.close
+                            ) * 100.0
+
+                    btcView.text =
+                        "بیت‌کوین (BTC)\n" +
+                        "قیمت آخرین کندل: " +
+                        "${formatPrice(latest.close)} USDT\n" +
+                        "تغییر نسبت به کندل قبلی: " +
+                        String.format(
+                            Locale.US,
+                            "%.2f%%",
+                            change
+                        ) + "\n" +
+                        "حجم: ${formatPrice(latest.volume)} BTC\n" +
+                        "تعداد کندل: ${candles.size}"
+                }
+            }
+
+            CryptoMarketData.fetchKlines(
+                "ETHUSDT",
+                "1h",
+                100
+            ) { candles, error ->
+
+                if (
+                    error != null ||
+                    candles == null ||
+                    candles.size < 2
+                ) {
+
+                    ethView.text =
+                        "اتریوم\nخطا: ${error ?: "اطلاعات کافی دریافت نشد"}"
+
+                } else {
+
+                    val latest = candles.last()
+                    val previous =
+                        candles[candles.size - 2]
+
+                    val change =
+                        (
+                            (latest.close - previous.close) /
+                                previous.close
+                            ) * 100.0
+
+                    ethView.text =
+                        "اتریوم (ETH)\n" +
+                        "قیمت آخرین کندل: " +
+                        "${formatPrice(latest.close)} USDT\n" +
+                        "تغییر نسبت به کندل قبلی: " +
+                        String.format(
+                            Locale.US,
+                            "%.2f%%",
+                            change
+                        ) + "\n" +
+                        "حجم: ${formatPrice(latest.volume)} ETH\n" +
+                        "تعداد کندل: ${candles.size}"
+                }
+            }
+        }
+
+        addActionButton("به‌روزرسانی اطلاعات") {
+            loadMarket()
+        }
+
+        addActionButton("بازگشت به صفحه اصلی") {
+            showHome()
+        }
+
+        loadMarket()
+    }
+
+    private fun addCard(
+        title: String,
+        message: String
+    ) {
         addCardTo(content, title, message)
     }
 
     private fun addWarning(message: String) {
+
         val warning = TextView(this).apply {
             text = message
             textSize = 13f
             setTextColor(Color.rgb(130, 75, 10))
-            setPadding(12.dp(), 14.dp(), 12.dp(), 14.dp())
+            setPadding(
+                12.dp(),
+                14.dp(),
+                12.dp(),
+                14.dp()
+            )
             setBackgroundColor(Color.rgb(255, 242, 215))
         }
 
@@ -647,7 +840,13 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams.WRAP_CONTENT
         )
 
-        params.setMargins(0, 8.dp(), 0, 12.dp())
+        params.setMargins(
+            0,
+            8.dp(),
+            0,
+            12.dp()
+        )
+
         content.addView(warning, params)
     }
 
@@ -655,9 +854,12 @@ class MainActivity : Activity() {
         text: String,
         action: () -> Unit
     ) {
+
         val button = Button(this).apply {
             this.text = text
-            setOnClickListener { action() }
+            setOnClickListener {
+                action()
+            }
         }
 
         val params = LinearLayout.LayoutParams(
@@ -665,15 +867,23 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams.WRAP_CONTENT
         )
 
-        params.setMargins(0, 4.dp(), 0, 8.dp())
+        params.setMargins(
+            0,
+            4.dp(),
+            0,
+            8.dp()
+        )
+
         content.addView(button, params)
     }
 
     private fun formatPrice(value: Double): String {
-        return String.format(Locale.US, "%.2f", value)
-    }
-    
-    private inner class PriceChartView(
+        return String.format(
+            Locale.US,
+            "%.2f",
+            value
+        )
+    }    private inner class PriceChartView(
         private val values: List<Double>
     ) : View(this@MainActivity) {
 
@@ -717,8 +927,10 @@ class MainActivity : Activity() {
             val path = Path()
 
             values.forEachIndexed { index, value ->
+
                 val x = left +
-                    (right - left) * index / (values.size - 1).toFloat()
+                    (right - left) * index /
+                    (values.size - 1).toFloat()
 
                 val y = bottom -
                     ((value - minValue) / range).toFloat() *
@@ -734,6 +946,7 @@ class MainActivity : Activity() {
             paint.color = Color.rgb(20, 110, 190)
             paint.strokeWidth = 4f
             paint.style = Paint.Style.STROKE
+
             canvas.drawPath(path, paint)
 
             paint.style = Paint.Style.FILL
@@ -801,8 +1014,10 @@ class MainActivity : Activity() {
             val path = Path()
 
             values.forEachIndexed { index, value ->
+
                 val x = left +
-                    (right - left) * index / (values.size - 1).toFloat()
+                    (right - left) * index /
+                    (values.size - 1).toFloat()
 
                 val y = bottom -
                     ((value - minValue) / range).toFloat() *
@@ -818,6 +1033,7 @@ class MainActivity : Activity() {
             paint.color = Color.rgb(220, 125, 35)
             paint.strokeWidth = 3f
             paint.style = Paint.Style.STROKE
+
             canvas.drawPath(path, paint)
 
             paint.style = Paint.Style.FILL
@@ -834,14 +1050,22 @@ class MainActivity : Activity() {
             paint.textSize = 10.dp().toFloat()
 
             canvas.drawText(
-                String.format(Locale.US, "%.2f", maxValue),
+                String.format(
+                    Locale.US,
+                    "%.2f",
+                    maxValue
+                ),
                 left,
                 bottom - (bottom - top) * 0.9f,
                 paint
             )
 
             canvas.drawText(
-                String.format(Locale.US, "%.2f", minValue),
+                String.format(
+                    Locale.US,
+                    "%.2f",
+                    minValue
+                ),
                 left,
                 bottom,
                 paint
