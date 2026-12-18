@@ -1,4 +1,3 @@
-
 package com.trademaster.demo
 
 import android.app.Activity
@@ -88,7 +87,26 @@ class TradeScreen(
             setPadding(dp(20), dp(8), dp(20), dp(8))
         }
 
-        val symbol = addInput(layout, "نماد، مانند BTCUSDT")
+        // فیلد نماد با صفحه‌کلید حروفی و قابلیت Paste
+        val symbol = EditText(activity).apply {
+            hint = "نماد، مانند BTCUSDT"
+            textSize = 15f
+            inputType =
+                InputType.TYPE_CLASS_TEXT or
+                InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
+            setSingleLine(true)
+            isLongClickable = true
+            setTextIsSelectable(false)
+        }
+
+        layout.addView(
+            symbol,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(52)
+            )
+        )
+
         val entry = addInput(layout, "قیمت ورود")
         val stop = addInput(layout, "حد ضرر")
         val target = addInput(layout, "حد سود")
@@ -128,13 +146,17 @@ class TradeScreen(
                     dialog.getButton(AlertDialog.BUTTON_POSITIVE)
                         .setOnClickListener {
 
+                            val symbolText = symbol.text.toString()
+                                .trim()
+                                .uppercase(Locale.US)
+
                             val e = entry.text.toString().toDoubleOrNull()
                             val s = stop.text.toString().toDoubleOrNull()
                             val t = target.text.toString().toDoubleOrNull()
                             val q = quantity.text.toString().toDoubleOrNull()
 
                             if (
-                                symbol.text.isNullOrBlank() ||
+                                symbolText.isBlank() ||
                                 e == null || s == null ||
                                 t == null || q == null
                             ) {
@@ -154,7 +176,7 @@ class TradeScreen(
 
                             val success = TradeManager.addTrade(
                                 prefs,
-                                symbol.text.toString(),
+                                symbolText,
                                 type,
                                 e,
                                 s,
@@ -205,9 +227,7 @@ class TradeScreen(
         )
 
         return input
-    }
-
-    private fun showTradeCard(trade: Trade) {
+    }    private fun showTradeCard(trade: Trade) {
         val direction = if (trade.type == TradeType.BUY) "خرید" else "فروش"
 
         val status = if (trade.status == TradeStatus.OPEN) {
