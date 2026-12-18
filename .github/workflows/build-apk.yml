@@ -60,7 +60,6 @@ jobs:
           fi
 
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-
           echo "Project directory: $PROJECT_DIR"
 
       - name: Install Android SDK packages
@@ -79,8 +78,6 @@ jobs:
             echo "ERROR: sdkmanager not found"
             exit 1
           fi
-
-          echo "Using SDK manager: $SDKMANAGER"
 
           yes | "$SDKMANAGER" --licenses || true
 
@@ -107,7 +104,9 @@ jobs:
 
           cp -f "$SOURCE_DIR"/*.kt "$TARGET_DIR/"
 
+          # Remove duplicate and obsolete files
           rm -f "$TARGET_DIR/MainActivity-updated.kt"
+          rm -f "$TARGET_DIR/CryptoMarketData.kt"
 
           echo "===== KOTLIN FILES ====="
           ls -la "$TARGET_DIR"
@@ -125,7 +124,7 @@ jobs:
             fi
           done
 
-          echo "All required Kotlin files copied successfully."
+          echo "All required Kotlin files are present."
 
       - name: Configure Android Manifest
         run: |
