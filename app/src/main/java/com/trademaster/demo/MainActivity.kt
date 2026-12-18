@@ -120,7 +120,7 @@ class MainActivity : Activity() {
         )
     }
 
-    private fun showHome() {
+    fun showHome() {
         setupScreen("داشبورد")
 
         addCard("وضعیت سامانه", "سامانه در حالت آزمایشی فعال است.")
