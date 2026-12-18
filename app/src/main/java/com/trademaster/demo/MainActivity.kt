@@ -678,5 +678,60 @@ class MainActivity : Activity() {
 
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 
-        init {
-            layoutParam
+                init {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                180.dp()
+            )
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+
+            val w = width.toFloat()
+            val h = height.toFloat()
+
+            canvas.drawColor(Color.WHITE)
+
+            paint.color = Color.rgb(30, 55, 85)
+            paint.textSize = 28f
+            canvas.drawText(chartTitle, 16f, 30f, paint)
+
+            if (values.size < 2) return
+
+            val minValue = values.minOrNull() ?: return
+            val maxValue = values.maxOrNull() ?: return
+            val range = max(maxValue - minValue, 0.0001)
+
+            val left = 20f
+            val right = w - 20f
+            val top = 48f
+            val bottom = h - 16f
+
+            paint.color = Color.LTGRAY
+            paint.strokeWidth = 1f
+            canvas.drawLine(left, top, right, top, paint)
+            canvas.drawLine(left, bottom, right, bottom, paint)
+
+            val path = Path()
+
+            values.forEachIndexed { index, value ->
+                val x = left +
+                    (right - left) * index / (values.size - 1).toFloat()
+
+                val y = bottom -
+                    ((value - minValue) / range).toFloat() *
+                    (bottom - top)
+
+                if (index == 0) path.moveTo(x, y)
+                else path.lineTo(x, y)
+            }
+
+            paint.color = Color.rgb(20, 130, 100)
+            paint.strokeWidth = 3f
+            paint.style = Paint.Style.STROKE
+            canvas.drawPath(path, paint)
+            paint.style = Paint.Style.FILL
+        }
+    }
+}
