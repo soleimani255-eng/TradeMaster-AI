@@ -7,161 +7,159 @@ on:
     branches:
       - main
 
-permissions:
-  contents: read
-
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
-
-    env:
-      ANDROID_HOME: /usr/local/lib/android/sdk
-      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Java 17
+      - name: Setup Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Gradle 8.9
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
+      - name: Install Gradle 8.9
+        run: |
+          wget -q https://services.gradle.org/distributions/gradle-8.9-bin.zip
+          unzip -q gradle-8.9-bin.zip
+          echo "$GITHUB_WORKSPACE/gradle-8.9/bin" >> "$GITHUB_PATH"
 
-      - name: Inspect and extract project ZIP
-        id: project
+      - name: Extract project ZIP
         run: |
           set -e
 
-          ZIP_FILE="TradeMaster-AI-source.zip"
-
-          if [ ! -f "$ZIP_FILE" ]; then
-            echo "ERROR: Project ZIP not found."
+          if [ ! -f TradeMaster-AI-source.zip ]; then
+            echo "ERROR: Project ZIP not found"
             exit 1
           fi
 
-          echo "===== ZIP CONTENTS ====="
-          unzip -l "$ZIP_FILE"
-
           mkdir -p extracted
-          unzip -q "$ZIP_FILE" -d extracted
+          unzip -oq TradeMaster-AI-source.zip -d extracted
 
-          echo "===== EXTRACTED FILES ====="
-          find extracted -maxdepth 7 -type f | head -250
-
-          SETTINGS=$(find extracted -type f \
+          SETTINGS_FILE=$(find extracted -type f \
             \( -name settings.gradle -o -name settings.gradle.kts \) \
             | head -n 1)
 
-          if [ -z "$SETTINGS" ]; then
-            echo "ERROR: settings.gradle not found in ZIP."
-            echo "===== ALL EXTRACTED FILES ====="
-            find extracted -type f
+          if [ -z "$SETTINGS_FILE" ]; then
+            echo "ERROR: settings.gradle not found"
             exit 1
           fi
 
-          PROJECT_DIR=$(dirname "$SETTINGS")
+          PROJECT_DIR=$(dirname "$SETTINGS_FILE")
 
           if [ ! -f "$PROJECT_DIR/app/build.gradle" ] && \
              [ ! -f "$PROJECT_DIR/app/build.gradle.kts" ]; then
-            echo "ERROR: app Gradle file not found."
-            echo "PROJECT DIR: $PROJECT_DIR"
-            find "$PROJECT_DIR" -maxdepth 6 -type f
+            echo "ERROR: App Gradle file not found"
             exit 1
           fi
 
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
-          echo "===== PROJECT FOUND ====="
-          echo "$PROJECT_DIR"
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
 
       - name: Install Android SDK packages
         run: |
           set -e
 
-          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" \
-            -type f -name sdkmanager | sort -V | tail -n 1)
+          SDKMANAGER=$(find "$ANDROID_HOME" \
+            -name sdkmanager -type f | head -n 1)
 
           if [ -z "$SDKMANAGER" ]; then
-            echo "ERROR: sdkmanager not found."
+            echo "ERROR: sdkmanager not found"
             exit 1
           fi
 
-          yes | "$SDKMANAGER" \
-            --sdk_root="$ANDROID_HOME" --licenses || true
+          yes | "$SDKMANAGER" --licenses || true
 
-          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" \
+          "$SDKMANAGER" \
             "platform-tools" \
             "platforms;android-35" \
             "build-tools;35.0.0"
 
-      - name: Copy latest application files
+      - name: Copy all latest application files
         run: |
           set -e
 
-          JAVA_DIR="$PROJECT_DIR/app/src/main/java/com/trademaster/demo"
+          SOURCE_DIR="$GITHUB_WORKSPACE/app/src/main/java/com/trademaster/demo"
+          TARGET_DIR="$PROJECT_DIR/app/src/main/java/com/trademaster/demo"
 
-          mkdir -p "$JAVA_DIR"
-
-          if [ ! -f MainActivity.kt ]; then
-            echo "ERROR: MainActivity.kt missing from repository."
+          if [ ! -d "$SOURCE_DIR" ]; then
+            echo "ERROR: Source Kotlin directory not found"
             exit 1
           fi
 
-          cp MainActivity.kt "$JAVA_DIR/MainActivity.kt"
+          mkdir -p "$TARGET_DIR"
 
-          echo "MainActivity.kt copied."
+          cp -f "$SOURCE_DIR"/*.kt "$TARGET_DIR/"
 
-          if [ -f AndroidManifest.xml ]; then
-            mkdir -p "$PROJECT_DIR/app/src/main"
-            cp AndroidManifest.xml \
-              "$PROJECT_DIR/app/src/main/AndroidManifest.xml"
+          rm -f "$TARGET_DIR/MainActivity-updated.kt"
+
+          echo "===== COPIED KOTLIN FILES ====="
+          ls -la "$TARGET_DIR"
+
+          for FILE in \
+            MainActivity.kt \
+            SignalEngine.kt \
+            TechnicalIndicators.kt \
+            TradeManager.kt \
+            TradeScreen.kt
+          do
+            if [ ! -f "$TARGET_DIR/$FILE" ]; then
+              echo "ERROR: Missing $FILE"
+              exit 1
+            fi
+          done
+
+          echo "All required Kotlin files are present."
+
+      - name: Configure Android Manifest
+        run: |
+          set -e
+
+          SOURCE_MANIFEST="$GITHUB_WORKSPACE/AndroidManifest.xml"
+          TARGET_MANIFEST="$PROJECT_DIR/app/src/main/AndroidManifest.xml"
+
+          if [ -f "$SOURCE_MANIFEST" ]; then
+            mkdir -p "$(dirname "$TARGET_MANIFEST")"
+            cp -f "$SOURCE_MANIFEST" "$TARGET_MANIFEST"
           fi
 
-          MANIFEST="$PROJECT_DIR/app/src/main/AndroidManifest.xml"
-
-          if [ ! -f "$MANIFEST" ]; then
-            echo "ERROR: AndroidManifest.xml not found."
+          if [ ! -f "$TARGET_MANIFEST" ]; then
+            echo "ERROR: AndroidManifest.xml not found"
             exit 1
           fi
 
-          echo "===== MANIFEST CHECK ====="
-
-          if ! grep -q 'android.permission.INTERNET' "$MANIFEST"; then
-            sed -i \
-              's/<application/<uses-permission android:name="android.permission.INTERNET" \/><application/' \
-              "$MANIFEST"
+          if ! grep -q "android.permission.INTERNET" "$TARGET_MANIFEST"; then
+            sed -i '/<application/i\    <uses-permission android:name="android.permission.INTERNET" />' \
+              "$TARGET_MANIFEST"
           fi
 
-          grep -n "INTERNET" "$MANIFEST"
+          echo "Internet permission configured."
 
-          echo "===== KOTLIN FILES ====="
-          find "$JAVA_DIR" -maxdepth 1 -type f
-
-      - name: Configure version and signing
+      - name: Configure version and stable signing
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-          KEYSTORE_FILE: ${{ runner.temp }}/trademaster-release.jks
-          RUN_NUMBER: ${{ github.run_number }}
         run: |
           set -e
 
-          test -n "$ANDROID_KEYSTORE_BASE64"
-          test -n "$ANDROID_KEYSTORE_PASSWORD"
-          test -n "$ANDROID_KEY_ALIAS"
-          test -n "$ANDROID_KEY_PASSWORD"
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || \
+             [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || \
+             [ -z "$ANDROID_KEY_ALIAS" ] || \
+             [ -z "$ANDROID_KEY_PASSWORD" ]; then
+            echo "ERROR: Signing secrets are missing"
+            exit 1
+          fi
 
-          echo "$ANDROID_KEYSTORE_BASE64" \
-            | base64 --decode > "$KEYSTORE_FILE"
+          KEYSTORE_FILE="$RUNNER_TEMP/trademaster-release.jks"
+
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_FILE"
 
           keytool -list \
             -keystore "$KEYSTORE_FILE" \
@@ -170,40 +168,16 @@ jobs:
 
           cd "$PROJECT_DIR"
 
-          GRADLE_FILE="app/build.gradle"
-
-          if [ ! -f "$GRADLE_FILE" ]; then
-            GRADLE_FILE="app/build.gradle.kts"
+          if [ ! -f app/build.gradle ]; then
+            echo "ERROR: Kotlin DSL requires a separate signing configuration"
+            exit 1
           fi
 
-          python3 - "$GRADLE_FILE" "$RUN_NUMBER" <<'PY'
-          import re
-          import sys
-          from pathlib import Path
+          sed -i -E \
+            "s/versionCode[[:space:]]+[0-9]+/versionCode $GITHUB_RUN_NUMBER/" \
+            app/build.gradle
 
-          path = Path(sys.argv[1])
-          run_number = sys.argv[2]
-          content = path.read_text()
-
-          if path.name == "build.gradle":
-              pattern = r'versionCode\s*(?:=\s*)?\d+'
-              replacement = 'versionCode ' + run_number
-          else:
-              pattern = r'versionCode\s*=\s*\d+'
-              replacement = 'versionCode = ' + run_number
-
-          content, count = re.subn(
-              pattern, replacement, content, count=1
-          )
-
-          if count == 0:
-              raise SystemExit("ERROR: versionCode not found.")
-
-          path.write_text(content)
-          PY
-
-          if [ "$GRADLE_FILE" = "app/build.gradle" ]; then
-            cat >> "$GRADLE_FILE" <<'EOF'
+          cat >> app/build.gradle <<'EOF'
 
           android {
               signingConfigs {
@@ -227,26 +201,19 @@ jobs:
               }
           }
 
-          tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
-              kotlinOptions {
-                  jvmTarget = '17'
-              }
-          }
           EOF
-          else
-            echo "Kotlin DSL detected; signing configuration needs Kotlin DSL adaptation."
-            exit 1
-          fi
+
+          echo "KEYSTORE_FILE=$KEYSTORE_FILE" >> "$GITHUB_ENV"
 
       - name: Build APK
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-          KEYSTORE_FILE: ${{ runner.temp }}/trademaster-release.jks
         run: |
           set -e
           cd "$PROJECT_DIR"
+
           gradle --no-daemon assembleDebug --stacktrace
 
       - name: Verify APK
@@ -254,14 +221,14 @@ jobs:
           set -e
 
           APK=$(find "$PROJECT_DIR/app/build/outputs/apk/debug" \
-            -type f -name "*.apk" | head -n 1)
+            -name "*.apk" | head -n 1)
 
           if [ -z "$APK" ]; then
-            echo "ERROR: APK was not generated."
+            echo "ERROR: APK not found"
             exit 1
           fi
 
-          echo "APK FOUND: $APK"
+          echo "APK created successfully:"
           ls -lh "$APK"
 
       - name: Upload APK
