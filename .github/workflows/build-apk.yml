@@ -21,110 +21,75 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Gradle
+      - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
       - name: Extract Android project
+        shell: bash
         run: |
-          mkdir -p build_project
-          unzip -o TradeMaster-AI-source.zip -d build_project
+          mkdir -p "$GITHUB_WORKSPACE/build_project"
+          unzip -q "$GITHUB_WORKSPACE/TradeMaster-AI-source.zip" -d "$GITHUB_WORKSPACE/build_project"
 
-      - name: Locate Android project
-        run: |
-          PROJECT_DIR=$(find build_project -type f \( -name settings.gradle -o -name settings.gradle.kts \) | head -n 1 | xargs -r dirname)
+          SETTINGS_FILE=$(find "$GITHUB_WORKSPACE/build_project" \
+            -type f \( -name "settings.gradle" -o -name "settings.gradle.kts" \) \
+            -print -quit)
 
-          if [ -z "$PROJECT_DIR" ]; then
+          if [ -z "$SETTINGS_FILE" ]; then
             echo "ERROR: settings.gradle not found"
             exit 1
           fi
 
-          if [ ! -f "$PROJECT_DIR/app/build.gradle" ]; then
+          PROJECT_DIR=$(dirname "$SETTINGS_FILE")
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
+          if [ ! -f "$PROJECT_DIR/app/build.gradle" ] && [ ! -f "$PROJECT_DIR/app/build.gradle.kts" ]; then
             echo "ERROR: app/build.gradle not found"
             exit 1
           fi
 
-          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-          echo "Android project: $PROJECT_DIR"
-
-      - name: Copy latest Kotlin files
+      - name: Copy latest Kotlin source files
+        shell: bash
         run: |
-          SOURCE_DIR="app/src/main/java/com/trademaster/demo"
+          SOURCE_DIR="$GITHUB_WORKSPACE/app/src/main/java/com/trademaster/demo"
           TARGET_DIR="$PROJECT_DIR/app/src/main/java/com/trademaster/demo"
 
           mkdir -p "$TARGET_DIR"
 
-          test -f "$SOURCE_DIR/MainActivity.kt"
-          test -f "$SOURCE_DIR/SignalEngine.kt"
-          test -f "$SOURCE_DIR/TechnicalIndicators.kt"
-
           cp "$SOURCE_DIR/MainActivity.kt" "$TARGET_DIR/MainActivity.kt"
           cp "$SOURCE_DIR/SignalEngine.kt" "$TARGET_DIR/SignalEngine.kt"
           cp "$SOURCE_DIR/TechnicalIndicators.kt" "$TARGET_DIR/TechnicalIndicators.kt"
+          cp "$SOURCE_DIR/TradeManager.kt" "$TARGET_DIR/TradeManager.kt"
+          cp "$SOURCE_DIR/TradeScreen.kt" "$TARGET_DIR/TradeScreen.kt"
 
-          find "$PROJECT_DIR/app/src/main/java" -name "MainActivity-updated.kt" -delete
+          rm -f "$TARGET_DIR/MainActivity-updated.kt"
 
-          echo "Kotlin files copied successfully."
+          echo "Copied Kotlin files:"
+          ls -la "$TARGET_DIR"
 
-      - name: Configure JVM targets
+      - name: Verify required source files
+        shell: bash
+        run: |
+          for file in MainActivity.kt SignalEngine.kt TechnicalIndicators.kt TradeManager.kt TradeScreen.kt; do
+            if [ ! -f "$PROJECT_DIR/app/src/main/java/com/trademaster/demo/$file" ]; then
+              echo "ERROR: $file is missing"
+              exit 1
+            fi
+          done
+
+          echo "All required Kotlin files are present."
+
+      - name: Build APK
+        shell: bash
         run: |
           cd "$PROJECT_DIR"
+          gradle assembleDebug
 
-          python3 - <<'PY'
-          from pathlib import Path
-          import re
-
-          p = Path("app/build.gradle")
-          s = p.read_text()
-
-          compile_block = """
-              compileOptions {
-                  sourceCompatibility JavaVersion.VERSION_17
-                  targetCompatibility JavaVersion.VERSION_17
-              }
-          """
-
-          kotlin_block = """
-              kotlinOptions {
-                  jvmTarget = '17'
-              }
-          """
-
-          if "compileOptions" in s:
-              s = re.sub(
-                  r'compileOptions\s*\{[^}]*\}',
-                  compile_block,
-                  s,
-                  count=1
-              )
-          else:
-              pos = s.rfind("}")
-              s = s[:pos] + compile_block + s[pos:]
-
-          if "kotlinOptions" in s:
-              s = re.sub(
-                  r'kotlinOptions\s*\{[^}]*\}',
-                  kotlin_block,
-                  s,
-                  count=1
-              )
-          else:
-              pos = s.rfind("}")
-              s = s[:pos] + kotlin_block + s[pos:]
-
-          p.write_text(s)
-          PY
-
-      - name: Build debug APK
-        run: |
-          cd "$PROJECT_DIR"
-          gradle --no-daemon :app:assembleDebug
-
-      - name: Upload APK artifact
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: TradeMaster-AI-v0.7
-          path: build_project/**/app/build/outputs/apk/debug/app-debug.apk
+          name: TradeMaster-AI-v1.0
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           
