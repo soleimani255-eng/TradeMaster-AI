@@ -44,8 +44,8 @@ jobs:
           PROJECT_DIR=$(dirname "$SETTINGS_FILE")
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
-          if [ ! -f "$PROJECT_DIR/app/build.gradle" ] && [ ! -f "$PROJECT_DIR/app/build.gradle.kts" ]; then
-            echo "ERROR: app build file not found"
+          if [ ! -f "$PROJECT_DIR/app/build.gradle" ]; then
+            echo "ERROR: This workflow expects app/build.gradle"
             exit 1
           fi
 
@@ -65,16 +65,54 @@ jobs:
 
           rm -f "$TARGET_DIR/MainActivity-updated.kt"
 
-          ls -la "$TARGET_DIR"
-
-      - name: Set Java and Kotlin JVM target to 17
+      - name: Configure stable signing
         shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          if [ -f "$PROJECT_DIR/app/build.gradle" ]; then
-            cat >> "$PROJECT_DIR/app/build.gradle" <<'EOF'
+          set -e
 
-          // TradeMaster AI: Java and Kotlin JVM target compatibility
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || \
+             [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || \
+             [ -z "$ANDROID_KEY_ALIAS" ] || \
+             [ -z "$ANDROID_KEY_PASSWORD" ]; then
+            echo "ERROR: Android signing secrets are missing"
+            exit 1
+          fi
+
+          KEYSTORE_FILE="$RUNNER_TEMP/trademaster-release.jks"
+
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_FILE"
+
+          keytool -list \
+            -keystore "$KEYSTORE_FILE" \
+            -storepass "$ANDROID_KEYSTORE_PASSWORD" \
+            -alias "$ANDROID_KEY_ALIAS" > /dev/null
+
+          echo "KEYSTORE_FILE=$KEYSTORE_FILE" >> "$GITHUB_ENV"
+
+          cat >> "$PROJECT_DIR/app/build.gradle" <<'EOF'
+
+          // TradeMaster AI stable signing configuration
           android {
+              signingConfigs {
+                  stable {
+                      storeFile file(System.getenv("KEYSTORE_FILE"))
+                      storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                      keyAlias System.getenv("ANDROID_KEY_ALIAS")
+                      keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+                  }
+              }
+
+              buildTypes {
+                  debug {
+                      signingConfig signingConfigs.stable
+                  }
+              }
+
               compileOptions {
                   sourceCompatibility JavaVersion.VERSION_17
                   targetCompatibility JavaVersion.VERSION_17
@@ -88,24 +126,9 @@ jobs:
           }
           EOF
 
-          elif [ -f "$PROJECT_DIR/app/build.gradle.kts" ]; then
-            cat >> "$PROJECT_DIR/app/build.gradle.kts" <<'EOF'
+          sed -i -E "s/versionCode[[:space:]]+[0-9]+/versionCode ${GITHUB_RUN_NUMBER}/" "$PROJECT_DIR/app/build.gradle"
 
-          // TradeMaster AI: Java and Kotlin JVM target compatibility
-          android {
-              compileOptions {
-                  sourceCompatibility = JavaVersion.VERSION_17
-                  targetCompatibility = JavaVersion.VERSION_17
-              }
-          }
-
-          tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
-              kotlinOptions {
-                  jvmTarget = "17"
-              }
-          }
-          EOF
-          fi
+          echo "Stable signing configured."
 
       - name: Verify required source files
         shell: bash
@@ -121,6 +144,11 @@ jobs:
 
       - name: Build APK
         shell: bash
+        env:
+          KEYSTORE_FILE: ${{ env.KEYSTORE_FILE }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           cd "$PROJECT_DIR"
           gradle assembleDebug
@@ -128,7 +156,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: TradeMaster-AI-v1.0
+          name: TradeMaster-AI-Signed-${{ github.run_number }}
           path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           
