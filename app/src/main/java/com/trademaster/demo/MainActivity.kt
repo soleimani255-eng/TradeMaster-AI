@@ -4,6 +4,7 @@ package com.trademaster.demo
 import android.app.Activity
 import android.app.AlertDialog
 import android.os.Bundle
+import android.os.Build
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -11,6 +12,7 @@ import android.graphics.Path
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
+import android.view.WindowInsets
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -52,10 +54,27 @@ class MainActivity : Activity() {
         return (this * resources.displayMetrics.density).toInt()
     }
 
+    // این تابع فقط یک بار در فایل تعریف شده است.
     private fun setupScreen(title: String) {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.rgb(245, 247, 250))
+        }
+
+        // رعایت فضای نوار پایین گوشی و بریدگی صفحه
+        root.setOnApplyWindowInsetsListener { view, insets ->
+            val bottomInset = if (Build.VERSION.SDK_INT >= 30) {
+                insets.getInsets(
+                    WindowInsets.Type.navigationBars() or
+                        WindowInsets.Type.displayCutout()
+                ).bottom
+            } else {
+                @Suppress("DEPRECATION")
+                insets.systemWindowInsetBottom
+            }
+
+            view.setPadding(0, 0, 0, bottomInset)
+            insets
         }
 
         val header = TextView(this).apply {
@@ -69,11 +88,14 @@ class MainActivity : Activity() {
 
         root.addView(header)
 
-        val scroll = ScrollView(this)
+        val scroll = ScrollView(this).apply {
+            clipToPadding = false
+            isFillViewport = true
+        }
 
         content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(14.dp(), 14.dp(), 14.dp(), 20.dp())
+            setPadding(14.dp(), 14.dp(), 14.dp(), 24.dp())
         }
 
         scroll.addView(content)
@@ -101,6 +123,7 @@ class MainActivity : Activity() {
 
         root.addView(navigation)
         setContentView(root)
+        root.requestApplyInsets()
     }
 
     private fun addNavButton(
@@ -251,75 +274,6 @@ class MainActivity : Activity() {
             "این نتیجه صرفاً تحلیل داده‌های ساختگی است و سفارش واقعی ارسال نمی‌شود."
         )
     }
-    
-    
-private fun setupScreen(title: String) {
-    val root = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        setBackgroundColor(Color.rgb(245, 247, 250))
-    }
-
-    // جلوگیری از قرار گرفتن محتوا زیر نوار پایین گوشی
-    root.setOnApplyWindowInsetsListener { view, insets ->
-        view.setPadding(
-            0,
-            0,
-            0,
-            insets.systemWindowInsetBottom
-        )
-        insets
-    }
-
-    val header = TextView(this).apply {
-        text = "TradeMaster AI | نسخه $appVersion\n$title"
-        textSize = 20f
-        setTextColor(Color.WHITE)
-        gravity = Gravity.CENTER
-        setPadding(12.dp(), 18.dp(), 12.dp(), 18.dp())
-        setBackgroundColor(Color.rgb(20, 42, 75))
-    }
-
-    root.addView(header)
-
-    val scroll = ScrollView(this).apply {
-        clipToPadding = false
-        isFillViewport = true
-    }
-
-    content = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(14.dp(), 14.dp(), 14.dp(), 24.dp())
-    }
-
-    scroll.addView(content)
-
-    root.addView(
-        scroll,
-        LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            0,
-            1f
-        )
-    )
-
-    val navigation = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL
-        setPadding(4.dp(), 6.dp(), 4.dp(), 6.dp())
-        setBackgroundColor(Color.WHITE)
-    }
-
-    addNavButton(navigation, "خانه") { showHome() }
-    addNavButton(navigation, "سیگنال‌ها") { showSignals() }
-    addNavButton(navigation, "تاریخچه") { showHistory() }
-    addNavButton(navigation, "ریسک") { showRisk() }
-    addNavButton(navigation, "معاملات") { showTrades() }
-
-    root.addView(navigation)
-
-    setContentView(root)
-    root.requestApplyInsets()
-}
-
 
     private fun saveSignal(result: SignalResult) {
         val history = getHistory()
@@ -360,6 +314,58 @@ private fun setupScreen(title: String) {
         }
     }
 
+    private fun showHistory() {
+        setupScreen("تاریخچه سیگنال‌ها")
+
+        val history = getHistory()
+
+        if (history.length() == 0) {
+            addCard(
+                "تاریخچه خالی است",
+                "هنوز هیچ سیگنالی ذخیره نشده است. ابتدا تحلیل هوشمند را اجرا کن."
+            )
+        } else {
+            addCard(
+                "تعداد سیگنال‌های ذخیره‌شده",
+                history.length().toString()
+            )
+
+            for (index in history.length() - 1 downTo 0) {
+                val item = history.optJSONObject(index) ?: continue
+
+                val type = when (item.optString("type")) {
+                    "BUY" -> "خرید"
+                    "SELL" -> "فروش"
+                    else -> "انتظار"
+                }
+
+                val score = item.optInt("score", 0)
+                val entry = item.optDouble("entry", 0.0)
+                val date = item.optString("date", "نامشخص")
+
+                val details = """
+                    نوع سیگنال: $type
+
+                    امتیاز تحلیل: $score از 100
+
+                    قیمت ورود: ${formatPrice(entry)}
+
+                    تاریخ ثبت: $date
+                """.trimIndent()
+
+                addCard("سیگنال شماره ${index + 1}", details)
+            }
+
+            addActionButton("پاک کردن تمام تاریخچه") {
+                confirmClearHistory()
+            }
+        }
+
+        addActionButton("بازگشت به صفحه اصلی") {
+            showHome()
+        }
+    }
+
     private fun confirmClearHistory() {
         AlertDialog.Builder(this)
             .setTitle("پاک کردن تاریخچه")
@@ -374,7 +380,7 @@ private fun setupScreen(title: String) {
             .setNegativeButton("انصراف", null)
             .show()
     }
-
+    
     private fun showRisk() {
         setupScreen("مدیریت ریسک و محاسبه حجم")
 
@@ -525,7 +531,7 @@ private fun setupScreen(title: String) {
 
         return input
     }
-    
+
     private fun addCardTo(
         parent: LinearLayout,
         title: String,
@@ -666,7 +672,7 @@ private fun setupScreen(title: String) {
     private fun formatPrice(value: Double): String {
         return String.format(Locale.US, "%.2f", value)
     }
-
+    
     private inner class PriceChartView(
         private val values: List<Double>
     ) : View(this@MainActivity) {
@@ -694,13 +700,98 @@ private fun setupScreen(title: String) {
             val maxValue = values.maxOrNull() ?: return
             val range = max(maxValue - minValue, 0.0001)
 
-            val left = 20f
+            val left = 35f
             val right = w - 20f
-            val top = 20f
-            val bottom = h - 20f
+            val top = 25f
+            val bottom = h - 30f
 
             paint.color = Color.LTGRAY
             paint.strokeWidth = 1f
+            paint.style = Paint.Style.STROKE
+
+            for (i in 0..4) {
+                val y = top + (bottom - top) * i / 4f
+                canvas.drawLine(left, y, right, y, paint)
+            }
+
+            val path = Path()
+
+            values.forEachIndexed { index, value ->
+                val x = left +
+                    (right - left) * index / (values.size - 1).toFloat()
+
+                val y = bottom -
+                    ((value - minValue) / range).toFloat() *
+                    (bottom - top)
+
+                if (index == 0) {
+                    path.moveTo(x, y)
+                } else {
+                    path.lineTo(x, y)
+                }
+            }
+
+            paint.color = Color.rgb(20, 110, 190)
+            paint.strokeWidth = 4f
+            paint.style = Paint.Style.STROKE
+            canvas.drawPath(path, paint)
+
+            paint.style = Paint.Style.FILL
+            paint.color = Color.rgb(20, 42, 75)
+            paint.textSize = 11.dp().toFloat()
+
+            canvas.drawText(
+                "قیمت: ${formatPrice(maxValue)}",
+                left,
+                18f,
+                paint
+            )
+
+            canvas.drawText(
+                formatPrice(minValue),
+                left,
+                h - 5f,
+                paint
+            )
+        }
+    }
+
+    private inner class IndicatorChartView(
+        private val values: List<Double>,
+        private val chartTitle: String
+    ) : View(this@MainActivity) {
+
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+        init {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                190.dp()
+            )
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+
+            val w = width.toFloat()
+            val h = height.toFloat()
+
+            canvas.drawColor(Color.WHITE)
+
+            if (values.size < 2) return
+
+            val minValue = values.minOrNull() ?: return
+            val maxValue = values.maxOrNull() ?: return
+            val range = max(maxValue - minValue, 0.0001)
+
+            val left = 35f
+            val right = w - 15f
+            val top = 35f
+            val bottom = h - 25f
+
+            paint.color = Color.LTGRAY
+            paint.strokeWidth = 1f
+            paint.style = Paint.Style.STROKE
 
             for (i in 0..3) {
                 val y = top + (bottom - top) * i / 3f
@@ -717,79 +808,44 @@ private fun setupScreen(title: String) {
                     ((value - minValue) / range).toFloat() *
                     (bottom - top)
 
-                if (index == 0) path.moveTo(x, y)
-                else path.lineTo(x, y)
+                if (index == 0) {
+                    path.moveTo(x, y)
+                } else {
+                    path.lineTo(x, y)
+                }
             }
 
-            paint.color = Color.rgb(20, 115, 190)
-            paint.strokeWidth = 4f
-            paint.style = Paint.Style.STROKE
-            canvas.drawPath(path, paint)
-            paint.style = Paint.Style.FILL
-        }
-    }
-    
-    private inner class IndicatorChartView(
-        private val values: List<Double>,
-        private val chartTitle: String
-    ) : View(this@MainActivity) {
-
-        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-
-        init {
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                180.dp()
-            )
-        }
-
-        override fun onDraw(canvas: Canvas) {
-            super.onDraw(canvas)
-
-            val w = width.toFloat()
-            val h = height.toFloat()
-
-            canvas.drawColor(Color.WHITE)
-
-            paint.color = Color.rgb(30, 55, 85)
-            paint.textSize = 28f
-            canvas.drawText(chartTitle, 16f, 30f, paint)
-
-            if (values.size < 2) return
-
-            val minValue = values.minOrNull() ?: return
-            val maxValue = values.maxOrNull() ?: return
-            val range = max(maxValue - minValue, 0.0001)
-
-            val left = 20f
-            val right = w - 20f
-            val top = 48f
-            val bottom = h - 16f
-
-            paint.color = Color.LTGRAY
-            paint.strokeWidth = 1f
-            canvas.drawLine(left, top, right, top, paint)
-            canvas.drawLine(left, bottom, right, bottom, paint)
-
-            val path = Path()
-
-            values.forEachIndexed { index, value ->
-                val x = left +
-                    (right - left) * index / (values.size - 1).toFloat()
-
-                val y = bottom -
-                    ((value - minValue) / range).toFloat() *
-                    (bottom - top)
-
-                if (index == 0) path.moveTo(x, y)
-                else path.lineTo(x, y)
-            }
-
-            paint.color = Color.rgb(20, 130, 100)
+            paint.color = Color.rgb(220, 125, 35)
             paint.strokeWidth = 3f
             paint.style = Paint.Style.STROKE
             canvas.drawPath(path, paint)
+
             paint.style = Paint.Style.FILL
+            paint.color = Color.rgb(25, 55, 90)
+            paint.textSize = 13.dp().toFloat()
+
+            canvas.drawText(
+                chartTitle,
+                left,
+                22f,
+                paint
+            )
+
+            paint.textSize = 10.dp().toFloat()
+
+            canvas.drawText(
+                String.format(Locale.US, "%.2f", maxValue),
+                left,
+                bottom - (bottom - top) * 0.9f,
+                paint
+            )
+
+            canvas.drawText(
+                String.format(Locale.US, "%.2f", minValue),
+                left,
+                bottom,
+                paint
+            )
         }
     }
 }
