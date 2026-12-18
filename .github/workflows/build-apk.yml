@@ -26,6 +26,7 @@ jobs:
 
       - name: Install Gradle 8.9
         run: |
+          set -e
           wget -q https://services.gradle.org/distributions/gradle-8.9-bin.zip
           unzip -q gradle-8.9-bin.zip
           echo "$GITHUB_WORKSPACE/gradle-8.9/bin" >> "$GITHUB_PATH"
@@ -62,6 +63,34 @@ jobs:
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
           echo "Project directory: $PROJECT_DIR"
 
+      - name: Configure Gradle repositories and mirror
+        run: |
+          set -e
+
+          cat > "$RUNNER_TEMP/trademaster-init.gradle" <<'EOF'
+          gradle.beforeSettings { settings ->
+
+              settings.pluginManagement.repositories {
+                  maven {
+                      url = uri("https://maven-central.storage-download.googleapis.com/maven2/")
+                  }
+                  gradlePluginPortal()
+                  google()
+                  mavenCentral()
+              }
+
+              settings.dependencyResolutionManagement.repositories {
+                  maven {
+                      url = uri("https://maven-central.storage-download.googleapis.com/maven2/")
+                  }
+                  google()
+                  mavenCentral()
+              }
+          }
+          EOF
+
+          echo "Gradle mirror configured."
+
       - name: Install Android SDK packages
         run: |
           set -e
@@ -88,7 +117,7 @@ jobs:
 
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
 
-      - name: Copy all latest application files
+      - name: Copy latest application files
         run: |
           set -e
 
@@ -104,7 +133,6 @@ jobs:
 
           cp -f "$SOURCE_DIR"/*.kt "$TARGET_DIR/"
 
-          # Remove duplicate and obsolete files
           rm -f "$TARGET_DIR/MainActivity-updated.kt"
           rm -f "$TARGET_DIR/CryptoMarketData.kt"
 
@@ -124,7 +152,7 @@ jobs:
             fi
           done
 
-          echo "All required Kotlin files are present."
+          echo "Kotlin files copied successfully."
 
       - name: Configure Android Manifest
         run: |
@@ -215,16 +243,40 @@ jobs:
 
           echo "KEYSTORE_FILE=$KEYSTORE_FILE" >> "$GITHUB_ENV"
 
-      - name: Build APK
+      - name: Build APK with automatic retry
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -e
+
           cd "$PROJECT_DIR"
 
-          gradle --no-daemon assembleDebug --stacktrace
+          for ATTEMPT in 1 2 3; do
+            echo "=================================="
+            echo "BUILD ATTEMPT $ATTEMPT OF 3"
+            echo "=================================="
+
+            if gradle \
+              --no-daemon \
+              --init-script "$RUNNER_TEMP/trademaster-init.gradle" \
+              --refresh-dependencies \
+              assembleDebug \
+              --stacktrace; then
+
+              echo "BUILD SUCCESSFUL"
+              exit 0
+            fi
+
+            if [ "$ATTEMPT" -lt 3 ]; then
+              echo "Build failed. Waiting before retry..."
+              sleep 30
+            fi
+          done
+
+          echo "ERROR: Build failed after 3 attempts."
+          exit 1
 
       - name: Verify APK
         run: |
