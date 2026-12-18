@@ -927,42 +927,151 @@ class MainActivity : Activity() {
 
                 } else {
 
-                    val latest = candles.last()
+private fun showCryptoMarket() {
 
-                    val previous =
-                        candles[candles.size - 2]
+    setupScreen("بازار رمزارزها")
 
-                    val change =
-                        (
-                            (latest.close - previous.close) /
-                                previous.close
-                            ) * 100.0
+    addWarning(
+        "اطلاعات از Binance دریافت می‌شود. " +
+        "تحلیل بر اساس کندل‌های یک‌ساعته است. " +
+        "سیگنال‌ها آزمایشی هستند و سفارش واقعی ثبت نمی‌شود."
+    )
 
-                    ethView.text =
-                        "اتریوم (ETH)\n" +
-                        "قیمت آخرین کندل: " +
-                        "${formatPrice(latest.close)} USDT\n" +
-                        "تغییر نسبت به کندل قبلی: " +
-                        String.format(
-                            Locale.US,
-                            "%.2f%%",
-                            change
-                        ) + "\n" +
-                        "حجم: ${formatPrice(latest.volume)} ETH\n" +
-                        "تعداد کندل: ${candles.size}"
-                }
+    fun createMarketView(title: String): TextView {
+
+        val view = TextView(this).apply {
+            text = "$title\nدر حال دریافت اطلاعات..."
+            textSize = 15f
+            setTextColor(Color.rgb(25, 45, 70))
+            setPadding(16.dp(), 18.dp(), 16.dp(), 18.dp())
+            setBackgroundColor(Color.WHITE)
+        }
+
+        val params = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+
+        params.setMargins(0, 6.dp(), 0, 10.dp)
+        content.addView(view, params)
+
+        return view
+    }
+
+    val btcView = createMarketView("بیت‌کوین (BTC)")
+    val ethView = createMarketView("اتریوم (ETH)")
+
+    fun loadMarket() {
+
+        btcView.text = "بیت‌کوین\nدر حال دریافت اطلاعات..."
+        ethView.text = "اتریوم\nدر حال دریافت اطلاعات..."
+
+        fun displayAnalysis(
+            view: TextView,
+            title: String,
+            symbol: String,
+            candles: List<MarketCandle>?,
+            error: String?
+        ) {
+
+            if (error != null || candles == null || candles.size < 35) {
+                view.text =
+                    "$title\nخطا: ${error ?: "اطلاعات کافی برای تحلیل دریافت نشد"}"
+                return
             }
+
+            val latest = candles.last()
+            val previous = candles[candles.size - 2]
+
+            val change =
+                ((latest.close - previous.close) / previous.close) * 100.0
+
+            val closePrices = candles.map { it.close }
+
+            val analysis =
+                CryptoSignalAnalyzer.analyze(symbol, closePrices)
+
+            if (analysis == null) {
+                view.text = "$title\nتحلیل انجام نشد."
+                return
+            }
+
+            val signalText = when (analysis.result.type) {
+                SignalType.BUY -> "خرید"
+                SignalType.SELL -> "فروش"
+                SignalType.HOLD -> "انتظار"
+            }
+
+            val result = analysis.result
+
+            val reasonsText =
+                if (result.reasons.isEmpty()) {
+                    "دلیل مشخصی ثبت نشده است."
+                } else {
+                    result.reasons.joinToString("\n") { "• $it" }
+                }
+
+            val timeText = SimpleDateFormat(
+                "yyyy/MM/dd - HH:mm:ss",
+                Locale.getDefault()
+            ).format(Date(analysis.analyzedAt))
+
+            view.text =
+                "$title\n\n" +
+                "قیمت آخرین کندل: ${formatPrice(analysis.latestPrice)} USDT\n" +
+                "تغییر نسبت به کندل قبلی: ${String.format(Locale.US, "%.2f%%", change)}\n" +
+                "حجم: ${formatPrice(latest.volume)}\n" +
+                "تعداد کندل: ${candles.size}\n\n" +
+
+                "------ تحلیل تکنیکال ------\n" +
+                "RSI: ${String.format(Locale.US, "%.2f", analysis.rsi)}\n" +
+                "MACD: ${String.format(Locale.US, "%.6f", analysis.macd)}\n" +
+                "خط سیگنال: ${String.format(Locale.US, "%.6f", analysis.signalLine)}\n\n" +
+
+                "------ نتیجه تحلیل ------\n" +
+                "سیگنال: $signalText\n" +
+                "امتیاز تحلیل: ${result.score}\n" +
+                "قیمت ورود پیشنهادی: ${formatPrice(result.entryPrice)}\n" +
+                "حد ضرر: ${formatPrice(result.stopLoss)}\n" +
+                "حد سود: ${formatPrice(result.takeProfit)}\n\n" +
+
+                "دلایل تحلیل:\n$reasonsText\n\n" +
+                "زمان تحلیل: $timeText\n" +
+                "وضعیت: آزمایشی؛ بدون ارسال سفارش واقعی"
+        }
+        
+        fetchMarketData("BTCUSDT") { candles, error ->
+            displayAnalysis(
+                btcView,
+                "بیت‌کوین (BTC)",
+                "BTCUSDT",
+                candles,
+                error
+            )
         }
 
-        addActionButton("به‌روزرسانی اطلاعات") {
-            loadMarket()
+        fetchMarketData("ETHUSDT") { candles, error ->
+            displayAnalysis(
+                ethView,
+                "اتریوم (ETH)",
+                "ETHUSDT",
+                candles,
+                error
+            )
         }
+    }
 
-        addActionButton("بازگشت به صفحه اصلی") {
-            showHome()
-        }
-
+    addActionButton("به‌روزرسانی اطلاعات و تحلیل") {
         loadMarket()
+    }
+
+    addActionButton("بازگشت به صفحه اصلی") {
+        showHome()
+    }
+
+    loadMarket()
+}
+
     }    private fun addCard(
         title: String,
         message: String
