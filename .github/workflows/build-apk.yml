@@ -13,7 +13,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
 
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
@@ -29,12 +29,12 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Gradle 8.9
+      - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Install Android SDK packages
+      - name: Install Android SDK
         run: |
           set -e
 
@@ -46,22 +46,67 @@ jobs:
             exit 1
           fi
 
-          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses
+          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses || true
 
           "$SDKMANAGER" --sdk_root="$ANDROID_HOME" \
             "platform-tools" \
             "platforms;android-35" \
             "build-tools;35.0.0"
 
-      - name: Check project files
+      - name: Diagnose project structure
         run: |
-          set -e
-          test -f settings.gradle
-          test -d app
-          test -f app/build.gradle
-          test -f app/src/main/AndroidManifest.xml
+          echo "===== ROOT DIRECTORY ====="
+          pwd
+          ls -la
 
-      - name: Configure project and internet permission
+          echo "===== GRADLE FILES ====="
+          find . -maxdepth 4 -type f \( \
+            -name "settings.gradle" -o \
+            -name "settings.gradle.kts" -o \
+            -name "build.gradle" -o \
+            -name "build.gradle.kts" \
+          \)
+
+          echo "===== APP FILES ====="
+          find app -maxdepth 6 -type f 2>/dev/null | head -150 || true
+
+          echo "===== MANIFEST FILES ====="
+          find . -type f -name "AndroidManifest.xml" \
+            -not -path "./.git/*" || true
+
+          echo "===== REQUIRED FILE CHECK ====="
+
+          test -d app || {
+            echo "ERROR: app directory is missing"
+            exit 1
+          }
+
+          test -f settings.gradle || test -f settings.gradle.kts || {
+            echo "ERROR: settings.gradle or settings.gradle.kts is missing"
+            exit 1
+          }
+
+          test -f app/build.gradle || test -f app/build.gradle.kts || {
+            echo "ERROR: app/build.gradle or app/build.gradle.kts is missing"
+            exit 1
+          }
+
+          MANIFEST=$(find app -type f \
+            -name AndroidManifest.xml | head -n 1)
+
+          if [ -z "$MANIFEST" ]; then
+            echo "ERROR: AndroidManifest.xml not found inside app"
+            exit 1
+          fi
+
+          echo "FOUND MANIFEST: $MANIFEST"
+
+          mkdir -p app/src/main
+          if [ "$MANIFEST" != "app/src/main/AndroidManifest.xml" ]; then
+            cp "$MANIFEST" app/src/main/AndroidManifest.xml
+          fi
+
+      - name: Configure internet permission and version
         env:
           RUN_NUMBER: ${{ github.run_number }}
         run: |
@@ -72,36 +117,49 @@ jobs:
           import re
           from pathlib import Path
 
-          p = Path("app/build.gradle")
-          s = p.read_text()
+          manifest = Path("app/src/main/AndroidManifest.xml")
+          content = manifest.read_text()
 
-          s, count = re.subn(
-              r'versionCode\s*(?:=\s*)?\d+',
-              'versionCode ' + os.environ["RUN_NUMBER"],
-              s,
+          permission = 'android.permission.INTERNET'
+
+          if permission not in content:
+              content = re.sub(
+                  r'(<manifest\b[^>]*>)',
+                  r'\1\n    <uses-permission android:name="android.permission.INTERNET" />',
+                  content,
+                  count=1
+              )
+
+          manifest.write_text(content)
+
+          gradle_file = Path("app/build.gradle")
+
+          if not gradle_file.exists():
+              gradle_file = Path("app/build.gradle.kts")
+
+          gradle = gradle_file.read_text()
+
+          if gradle_file.name == "build.gradle":
+              pattern = r'versionCode\s*(?:=\s*)?\d+'
+              replacement = 'versionCode ' + os.environ["RUN_NUMBER"]
+          else:
+              pattern = r'versionCode\s*=\s*\d+'
+              replacement = 'versionCode = ' + os.environ["RUN_NUMBER"]
+
+          gradle, count = re.subn(
+              pattern,
+              replacement,
+              gradle,
               count=1
           )
 
           if count == 0:
-              raise SystemExit("ERROR: versionCode not found")
+              raise SystemExit("ERROR: versionCode not found in app Gradle file")
 
-          p.write_text(s)
+          gradle_file.write_text(gradle)
 
-          manifest = Path("app/src/main/AndroidManifest.xml")
-          m = manifest.read_text()
-
-          permission = 'android.permission.INTERNET'
-
-          if permission not in m:
-              m = re.sub(
-                  r'(<manifest\b[^>]*>)',
-                  r'\1\n    <uses-permission android:name="android.permission.INTERNET" />',
-                  m,
-                  count=1
-              )
-              manifest.write_text(m)
-
-          print("Project configuration completed.")
+          print("Internet permission verified.")
+          print("Version code updated.")
           PY
 
       - name: Configure stable signing
@@ -119,14 +177,21 @@ jobs:
           test -n "$ANDROID_KEY_ALIAS"
           test -n "$ANDROID_KEY_PASSWORD"
 
-          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_FILE"
+          echo "$ANDROID_KEYSTORE_BASE64" \
+            | base64 --decode > "$KEYSTORE_FILE"
 
           keytool -list \
             -keystore "$KEYSTORE_FILE" \
             -storepass "$ANDROID_KEYSTORE_PASSWORD" \
             -alias "$ANDROID_KEY_ALIAS"
 
-          cat >> app/build.gradle <<'EOF'
+          if [ -f app/build.gradle ]; then
+            GRADLE_FILE=app/build.gradle
+          else
+            GRADLE_FILE=app/build.gradle.kts
+          fi
+
+          cat >> "$GRADLE_FILE" <<'EOF'
 
           android {
               signingConfigs {
@@ -164,7 +229,13 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           KEYSTORE_FILE: ${{ runner.temp }}/trademaster-release.jks
         run: |
-          gradle --no-daemon assembleDebug
+          gradle --no-daemon assembleDebug --stacktrace
+
+      - name: Verify APK
+        run: |
+          set -e
+          ls -lh app/build/outputs/apk/debug/
+          test -f app/build/outputs/apk/debug/app-debug.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
