@@ -30,10 +30,6 @@ class TradeScreen(
     fun show() {
         container.removeAllViews()
 
-        addButton("بازگشت به صفحه اصلی") {
-            (activity as? MainActivity)?.showHome()
-        }
-
         addButton("ثبت معامله جدید") {
             showAddTradeDialog()
         }
@@ -48,18 +44,27 @@ class TradeScreen(
             it.status == TradeStatus.CLOSED
         }
 
+        val totalProfitLoss = closedTrades.sumOf {
+            it.profitLoss
+        }
+
         addCard(
             "خلاصه معاملات",
             "کل معاملات: ${trades.size}\n" +
                 "معاملات باز: ${openTrades.size}\n" +
                 "معاملات بسته‌شده: ${closedTrades.size}\n" +
-                "سود و زیان قطعی: ${formatMoney(closedTrades.sumOf { it.profitLoss })}"
+                "سود و زیان قطعی: ${formatMoney(totalProfitLoss)}"
         )
+
+        showPerformanceSummary(closedTrades)
 
         addTitle("معاملات باز")
 
         if (openTrades.isEmpty()) {
-            addCard("معامله‌ای وجود ندارد", "هنوز معامله بازی ثبت نشده است.")
+            addCard(
+                "معامله‌ای وجود ندارد",
+                "هنوز معامله بازی ثبت نشده است."
+            )
         } else {
             openTrades.reversed().forEach { trade ->
                 showTradeCard(trade)
@@ -69,7 +74,10 @@ class TradeScreen(
         addTitle("معاملات بسته‌شده")
 
         if (closedTrades.isEmpty()) {
-            addCard("تاریخچه خالی است", "هنوز معامله بسته‌شده‌ای وجود ندارد.")
+            addCard(
+                "تاریخچه خالی است",
+                "هنوز معامله بسته‌شده‌ای وجود ندارد."
+            )
         } else {
             closedTrades.reversed().forEach { trade ->
                 showTradeCard(trade)
@@ -84,6 +92,54 @@ class TradeScreen(
             "تمام معاملات این بخش آزمایشی هستند. " +
                 "قیمت‌ها دستی وارد می‌شوند و سفارش واقعی ارسال نمی‌شود."
         )
+
+        // دکمه بازگشت عمداً در انتهای صفحه قرار گرفته است.
+        addButton("بازگشت به صفحه اصلی") {
+            (activity as? MainActivity)?.showHome()
+        }
+    }
+
+    private fun showPerformanceSummary(
+        closedTrades: List<Trade>
+    ) {
+        if (closedTrades.isEmpty()) return
+
+        val winningTrades = closedTrades.filter {
+            it.profitLoss > 0.0
+        }
+
+        val losingTrades = closedTrades.filter {
+            it.profitLoss < 0.0
+        }
+
+        val breakEvenTrades = closedTrades.size -
+            winningTrades.size - losingTrades.size
+
+        val winRate = winningTrades.size * 100.0 /
+            closedTrades.size
+
+        val averageProfitLoss = closedTrades.sumOf {
+            it.profitLoss
+        } / closedTrades.size
+
+        val bestTrade = closedTrades.maxOf {
+            it.profitLoss
+        }
+
+        val worstTrade = closedTrades.minOf {
+            it.profitLoss
+        }
+
+        val message =
+            "معاملات سودده: ${winningTrades.size}\n" +
+            "معاملات زیان‌ده: ${losingTrades.size}\n" +
+            "معاملات سربه‌سر: $breakEvenTrades\n" +
+            "درصد معاملات سودده: ${formatMoney(winRate)}٪\n" +
+            "میانگین سود و زیان: ${formatMoney(averageProfitLoss)}\n" +
+            "بهترین معامله: ${formatMoney(bestTrade)}\n" +
+            "بدترین معامله: ${formatMoney(worstTrade)}"
+
+        addCard("عملکرد معاملاتی", message)
     }
 
     private fun showAddTradeDialog() {
@@ -162,7 +218,11 @@ class TradeScreen(
                             if (
                                 symbolText.isBlank() ||
                                 e == null || s == null ||
-                                t == null || q == null
+                                t == null || q == null ||
+                                !e.isFinite() || !s.isFinite() ||
+                                !t.isFinite() || !q.isFinite() ||
+                                e <= 0.0 || s <= 0.0 ||
+                                t <= 0.0 || q <= 0.0
                             ) {
                                 Toast.makeText(
                                     activity,
@@ -208,7 +268,7 @@ class TradeScreen(
                 dialog.show()
             }
     }
-
+    
     private fun addInput(
         parent: LinearLayout,
         hint: String
@@ -232,9 +292,13 @@ class TradeScreen(
 
         return input
     }
-    
+
     private fun showTradeCard(trade: Trade) {
-        val direction = if (trade.type == TradeType.BUY) "خرید" else "فروش"
+        val direction = if (trade.type == TradeType.BUY) {
+            "خرید"
+        } else {
+            "فروش"
+        }
 
         val status = if (trade.status == TradeStatus.OPEN) {
             "باز"
@@ -283,7 +347,11 @@ class TradeScreen(
             .setPositiveButton("ثبت خروج") { _, _ ->
                 val exit = input.text.toString().toDoubleOrNull()
 
-                if (exit == null || !exit.isFinite() || exit <= 0.0) {
+                if (
+                    exit == null ||
+                    !exit.isFinite() ||
+                    exit <= 0.0
+                ) {
                     Toast.makeText(
                         activity,
                         "قیمت خروج معتبر نیست.",
