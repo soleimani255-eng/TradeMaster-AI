@@ -48,6 +48,10 @@ class MainActivity : Activity() {
         showHome()
     }
 
+    private fun Int.dp(): Int {
+        return (this * resources.displayMetrics.density).toInt()
+    }
+
     private fun setupScreen(title: String) {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -59,7 +63,7 @@ class MainActivity : Activity() {
             textSize = 20f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
-            setPadding(12, 18, 12, 18)
+            setPadding(12.dp(), 18.dp(), 12.dp(), 18.dp())
             setBackgroundColor(Color.rgb(20, 42, 75))
         }
 
@@ -69,7 +73,7 @@ class MainActivity : Activity() {
 
         content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(14, 14, 14, 20)
+            setPadding(14.dp(), 14.dp(), 14.dp(), 20.dp())
         }
 
         scroll.addView(content)
@@ -85,7 +89,7 @@ class MainActivity : Activity() {
 
         val navigation = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(4, 6, 4, 6)
+            setPadding(4.dp(), 6.dp(), 4.dp(), 6.dp())
             setBackgroundColor(Color.WHITE)
         }
 
@@ -111,7 +115,7 @@ class MainActivity : Activity() {
 
         parent.addView(
             button,
-            LinearLayout.LayoutParams(0, 48, 1f)
+            LinearLayout.LayoutParams(0, 48.dp(), 1f)
         )
     }
 
@@ -184,7 +188,7 @@ class MainActivity : Activity() {
             textSize = 21f
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
-            setPadding(12, 24, 12, 24)
+            setPadding(12.dp(), 24.dp(), 12.dp(), 24.dp())
             setBackgroundColor(signalColor)
         }
 
@@ -323,8 +327,6 @@ class MainActivity : Activity() {
             .show()
     }
 
-    // مدیریت ریسک نسخه 0.9
-
     private fun showRisk() {
         setupScreen("مدیریت ریسک و محاسبه حجم")
 
@@ -333,25 +335,10 @@ class MainActivity : Activity() {
             "سرمایه، درصد ریسک، قیمت ورود و حد ضرر را وارد کن."
         )
 
-        val capitalInput = addNumberInput(
-            "سرمایه کل حساب",
-            "مثلاً 10000"
-        )
-
-        val riskInput = addNumberInput(
-            "درصد ریسک هر معامله",
-            "مثلاً 1"
-        )
-
-        val entryInput = addNumberInput(
-            "قیمت ورود",
-            "مثلاً 100"
-        )
-
-        val stopInput = addNumberInput(
-            "قیمت حد ضرر",
-            "مثلاً 95"
-        )
+        val capitalInput = addNumberInput("سرمایه کل حساب", "مثلاً 10000")
+        val riskInput = addNumberInput("درصد ریسک هر معامله", "مثلاً 1")
+        val entryInput = addNumberInput("قیمت ورود", "مثلاً 100")
+        val stopInput = addNumberInput("قیمت حد ضرر", "مثلاً 95")
 
         val resultContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -367,20 +354,21 @@ class MainActivity : Activity() {
             val stop = stopInput.text.toString().toDoubleOrNull()
 
             val error = when {
-                capital == null || capital <= 0.0 ->
+                capital == null || !capital.isFinite() || capital <= 0.0 ->
                     "سرمایه کل باید عددی بزرگ‌تر از صفر باشد."
 
-                riskPercent == null || riskPercent <= 0.0 ||
-                    riskPercent > 100.0 ->
+                riskPercent == null || !riskPercent.isFinite() ||
+                    riskPercent <= 0.0 || riskPercent > 100.0 ->
                     "درصد ریسک باید بیشتر از صفر و حداکثر ۱۰۰ باشد."
 
-                entry == null || entry <= 0.0 ->
+                entry == null || !entry.isFinite() || entry <= 0.0 ->
                     "قیمت ورود معتبر نیست."
 
-                stop == null || stop <= 0.0 ->
+                stop == null || !stop.isFinite() || stop <= 0.0 ->
                     "قیمت حد ضرر معتبر نیست."
 
-                abs(entry - stop) < 0.0000001 ->
+                entry != null && stop != null &&
+                    abs(entry - stop) < 0.0000001 ->
                     "قیمت ورود و حد ضرر نباید برابر باشند."
 
                 else -> null
@@ -395,10 +383,16 @@ class MainActivity : Activity() {
                 return@addActionButton
             }
 
-            val riskAmount = capital!! * riskPercent!! / 100.0
-            val distance = abs(entry!! - stop!!)
+            val validCapital = capital ?: return@addActionButton
+            val validRisk = riskPercent ?: return@addActionButton
+            val validEntry = entry ?: return@addActionButton
+            val validStop = stop ?: return@addActionButton
+
+            val riskAmount = validCapital * validRisk / 100.0
+            val distance = abs(validEntry - validStop)
             val quantity = riskAmount / distance
-            val positionValue = quantity * entry
+            val positionValue = quantity * validEntry
+            val investedPercent = positionValue / validCapital * 100.0
 
             val resultText = """
                 مبلغ ریسک مجاز: ${formatPrice(riskAmount)}
@@ -409,7 +403,7 @@ class MainActivity : Activity() {
 
                 ارزش کل معامله: ${formatPrice(positionValue)}
 
-                درصد سرمایه درگیر: ${formatNumber(positionValue / capital * 100.0)}٪
+                درصد سرمایه درگیر: ${formatNumber(investedPercent)}٪
             """.trimIndent()
 
             resultContainer.removeAllViews()
@@ -420,18 +414,14 @@ class MainActivity : Activity() {
                 resultText
             )
 
-            val warning = if (positionValue > capital) {
+            val warning = if (positionValue > validCapital) {
                 "هشدار: ارزش معامله از سرمایه حساب بیشتر است. " +
                     "برای اجرای واقعی باید اهرم، وجه تضمین و محدودیت‌های بازار بررسی شوند."
             } else {
                 "محاسبه انجام شد. این نتیجه صرفاً بر اساس اطلاعات واردشده است."
             }
 
-            addCardTo(
-                resultContainer,
-                "وضعیت",
-                warning
-            )
+            addCardTo(resultContainer, "وضعیت", warning)
         }
 
         addActionButton("پاک کردن ورودی‌ها") {
@@ -460,7 +450,7 @@ class MainActivity : Activity() {
             text = title
             textSize = 15f
             setTextColor(Color.rgb(25, 55, 90))
-            setPadding(2, 10, 2, 5)
+            setPadding(2.dp(), 10.dp(), 2.dp(), 5.dp())
         }
 
         content.addView(label)
@@ -470,10 +460,10 @@ class MainActivity : Activity() {
             textSize = 16f
             inputType =
                 InputType.TYPE_CLASS_NUMBER or
-                InputType.TYPE_NUMBER_FLAG_DECIMAL or
-                InputType.TYPE_NUMBER_FLAG_SIGNED
+                    InputType.TYPE_NUMBER_FLAG_DECIMAL or
+                    InputType.TYPE_NUMBER_FLAG_SIGNED
             setSingleLine(true)
-            setPadding(12, 10, 12, 10)
+            setPadding(12.dp(), 10.dp(), 12.dp(), 10.dp())
             setBackgroundColor(Color.WHITE)
         }
 
@@ -495,7 +485,7 @@ class MainActivity : Activity() {
     ) {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(16, 14, 16, 14)
+            setPadding(16.dp(), 14.dp(), 16.dp(), 14.dp())
             setBackgroundColor(Color.WHITE)
         }
 
@@ -509,7 +499,7 @@ class MainActivity : Activity() {
             text = message
             textSize = 14f
             setTextColor(Color.rgb(55, 65, 75))
-            setPadding(0, 8, 0, 0)
+            setPadding(0, 8.dp(), 0, 0)
         }
 
         card.addView(heading)
@@ -520,7 +510,7 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams.WRAP_CONTENT
         )
 
-        params.setMargins(0, 0, 0, 12)
+        params.setMargins(0, 0, 0, 12.dp())
         parent.addView(card, params)
     }
 
@@ -541,33 +531,34 @@ class MainActivity : Activity() {
         val macdData =
             TechnicalIndicators.calculateMacd(prices)
 
-        addCard(
-            "RSI",
-            String.format(Locale.US, "%.2f", rsiValues.last())
-        )
+        if (rsiValues.isEmpty() || macdData.first.isEmpty() ||
+            macdData.second.isEmpty()
+        ) {
+            addCard("داده کافی نیست", "برای محاسبه اندیکاتورها داده بیشتری لازم است.")
+        } else {
+            addCard(
+                "RSI",
+                String.format(Locale.US, "%.2f", rsiValues.last())
+            )
 
-        addCard(
-            "MACD",
-            String.format(Locale.US, "%.4f", macdData.first.last())
-        )
+            addCard(
+                "MACD",
+                String.format(Locale.US, "%.4f", macdData.first.last())
+            )
 
-        addCard(
-            "خط سیگنال",
-            String.format(Locale.US, "%.4f", macdData.second.last())
-        )
+            addCard(
+                "خط سیگنال",
+                String.format(Locale.US, "%.4f", macdData.second.last())
+            )
 
-        addCard(
-            "توضیح",
-            "RSI برای بررسی قدرت حرکت قیمت و MACD برای بررسی روند و شتاب حرکت استفاده می‌شود."
-        )
+            addCard(
+                "توضیح",
+                "RSI برای بررسی قدرت حرکت قیمت و MACD برای بررسی روند و شتاب حرکت استفاده می‌شود."
+            )
 
-        content.addView(
-            IndicatorChartView(rsiValues, "نمودار RSI")
-        )
-
-        content.addView(
-            IndicatorChartView(macdData.first, "نمودار MACD")
-        )
+            content.addView(IndicatorChartView(rsiValues, "نمودار RSI"))
+            content.addView(IndicatorChartView(macdData.first, "نمودار MACD"))
+        }
 
         addActionButton("بازگشت به صفحه اصلی") {
             showHome()
@@ -583,7 +574,7 @@ class MainActivity : Activity() {
             text = message
             textSize = 13f
             setTextColor(Color.rgb(130, 75, 10))
-            setPadding(12, 14, 12, 14)
+            setPadding(12.dp(), 14.dp(), 12.dp(), 14.dp())
             setBackgroundColor(Color.rgb(255, 242, 215))
         }
 
@@ -592,7 +583,7 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams.WRAP_CONTENT
         )
 
-        params.setMargins(0, 8, 0, 12)
+        params.setMargins(0, 8.dp(), 0, 12.dp())
         content.addView(warning, params)
     }
 
@@ -610,7 +601,7 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams.WRAP_CONTENT
         )
 
-        params.setMargins(0, 4, 0, 8)
+        params.setMargins(0, 4.dp(), 0, 8.dp())
         content.addView(button, params)
     }
 
@@ -688,31 +679,4 @@ class MainActivity : Activity() {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 
         init {
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                180.dp()
-            )
-        }
-
-        override fun onDraw(canvas: Canvas) {
-            super.onDraw(canvas)
-
-            val w = width.toFloat()
-            val h = height.toFloat()
-
-            canvas.drawColor(Color.WHITE)
-
-            paint.color = Color.rgb(30, 55, 85)
-            paint.textSize = 28f
-            canvas.drawText(chartTitle, 16f, 30f, paint)
-
-            if (values.size < 2) return
-
-            val minValue = values.minOrNull() ?: return
-            val maxValue = values.maxOrNull() ?: return
-            val range = max(maxValue - minValue, 0.0001)
-
-            val left = 20f
-            val right = w - 20f
-            val top = 48f
-            val bottom = h -
+            layoutParam
