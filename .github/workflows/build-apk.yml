@@ -15,6 +15,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -25,30 +29,43 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Set up Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+
+      - name: Install Android SDK packages
+        run: |
+          set -e
+
+          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" \
+            -type f -name sdkmanager | sort -V | tail -n 1)
+
+          if [ -z "$SDKMANAGER" ]; then
+            echo "ERROR: sdkmanager not found"
+            exit 1
+          fi
+
+          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses
+
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
+
+      - name: Check project files
+        run: |
+          set -e
+          test -f settings.gradle
+          test -d app
+          test -f app/build.gradle
+          test -f app/src/main/AndroidManifest.xml
 
       - name: Configure project and internet permission
         env:
           RUN_NUMBER: ${{ github.run_number }}
         run: |
           set -e
-
-          if [ ! -f settings.gradle ] || [ ! -d app ]; then
-            echo "ERROR: Android project files not found"
-            ls -la
-            exit 1
-          fi
-
-          if [ ! -f app/build.gradle ]; then
-            echo "ERROR: app/build.gradle not found"
-            exit 1
-          fi
 
           python3 - <<'PY'
           import os
@@ -58,10 +75,9 @@ jobs:
           p = Path("app/build.gradle")
           s = p.read_text()
 
-          run_number = os.environ["RUN_NUMBER"]
           s, count = re.subn(
               r'versionCode\s*(?:=\s*)?\d+',
-              'versionCode ' + run_number,
+              'versionCode ' + os.environ["RUN_NUMBER"],
               s,
               count=1
           )
@@ -72,10 +88,8 @@ jobs:
           p.write_text(s)
 
           manifest = Path("app/src/main/AndroidManifest.xml")
-          if not manifest.exists():
-              raise SystemExit("ERROR: AndroidManifest.xml not found")
-
           m = manifest.read_text()
+
           permission = 'android.permission.INTERNET'
 
           if permission not in m:
