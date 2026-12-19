@@ -41,43 +41,111 @@ data class MultiTimeframeResult(
 object MultiTimeframeAnalyzer {
 
     private val intervals = listOf(
-        "15m",
-        "1h",
-        "4h",
-        "1d",
-        "1w",
-        "1M"
+        "15m", "1h", "4h", "1d", "1w", "1M"
     )
 
     private fun weights(style: TradingStyle): Map<String, Int> {
         return when (style) {
             TradingStyle.SCALPING -> mapOf(
-                "15m" to 35,
-                "1h" to 25,
-                "4h" to 20,
-                "1d" to 10,
-                "1w" to 5,
-                "1M" to 5
+                "15m" to 35, "1h" to 25, "4h" to 20,
+                "1d" to 10, "1w" to 5, "1M" to 5
             )
-
             TradingStyle.DAY_TRADING -> mapOf(
-                "15m" to 10,
-                "1h" to 25,
-                "4h" to 25,
-                "1d" to 20,
-                "1w" to 10,
-                "1M" to 5
+                "15m" to 10, "1h" to 25, "4h" to 25,
+                "1d" to 20, "1w" to 10, "1M" to 10
             )
-
             TradingStyle.SWING -> mapOf(
-                "15m" to 5,
-                "1h" to 10,
-                "4h" to 20,
-                "1d" to 25,
-                "1w" to 25,
-                "1M" to 10
+                "15m" to 5, "1h" to 10, "4h" to 20,
+                "1d" to 25, "1w" to 25, "1M" to 20
             )
         }
+    }
+
+    private fun analyzeTimeframe(
+        interval: String,
+        allCandles: List<MarketCandle>
+    ): TimeframeResult? {
+
+        val now = System.currentTimeMillis()
+
+        val candles = allCandles
+            .filter { it.closeTime < now }
+            .sortedBy { it.openTime }
+
+        if (candles.size < 55) return null
+
+        if (candles.any {
+            !it.close.isFinite() || it.close <= 0.0 ||
+            !it.volume.isFinite() || it.volume < 0.0
+        }) return null
+
+        val prices = candles.map { it.close }
+
+        val rsiValues =
+            TechnicalIndicators.calculateRsi(prices, 14)
+
+        val macdData =
+            TechnicalIndicators.calculateMacd(prices)
+
+        val sma20 = prices.takeLast(20).average()
+        val sma50 = prices.takeLast(50).average()
+        val latestPrice = prices.last()
+
+        val rsi = rsiValues.lastOrNull() ?: return null
+        val macd = macdData.first.lastOrNull() ?: return null
+        val signalLine = macdData.second.lastOrNull() ?: return null
+
+        if (!rsi.isFinite() ||
+            !macd.isFinite() ||
+            !signalLine.isFinite()
+        ) return null
+
+        val bullish =
+            latestPrice > sma20 &&
+            sma20 > sma50 &&
+            macd > signalLine &&
+            rsi > 50.0
+
+        val bearish =
+            latestPrice < sma20 &&
+            sma20 < sma50 &&
+            macd < signalLine &&
+            rsi < 50.0
+
+        val direction = when {
+            bullish -> TimeframeDirection.BULLISH
+            bearish -> TimeframeDirection.BEARISH
+            else -> TimeframeDirection.NEUTRAL
+        }
+
+        val score = when (direction) {
+            TimeframeDirection.BULLISH -> {
+                50 +
+                (if (rsi > 55) 15 else 5) +
+                (if (macd > signalLine) 20 else 0) +
+                (if (latestPrice > sma20) 15 else 0)
+            }
+            TimeframeDirection.BEARISH -> {
+                50 +
+                (if (rsi < 45) 15 else 5) +
+                (if (macd < signalLine) 20 else 0) +
+                (if (latestPrice < sma20) 15 else 0)
+            }
+            TimeframeDirection.NEUTRAL -> 50
+        }.coerceIn(0, 100)
+
+        return TimeframeResult(
+            interval = interval,
+            direction = direction,
+            score = score,
+            latestPrice = latestPrice,
+            sma20 = sma20,
+            sma50 = sma50,
+            rsi = rsi,
+            macd = macd,
+            signalLine = signalLine,
+            candleCloseTime = candles.last().closeTime
+        )
     }
 
     fun analyze(
@@ -90,97 +158,10 @@ object MultiTimeframeAnalyzer {
             val results = mutableListOf<TimeframeResult>()
 
             for (interval in intervals) {
-
-                val allCandles =
-                    marketData[interval] ?: return null
-
-                val now = System.currentTimeMillis()
-
-                val candles = allCandles
-                    .filter { it.closeTime < now }
-                    .sortedBy { it.openTime }
-
-                if (candles.size < 55) return null
-
-                if (candles.any {
-                    !it.close.isFinite() ||
-                    it.close <= 0.0 ||
-                    !it.volume.isFinite() ||
-                    it.volume < 0.0
-                }) return null
-
-                val prices = candles.map { it.close }
-
-                val rsiValues =
-                    TechnicalIndicators.calculateRsi(prices, 14)
-
-                val macdData =
-                    TechnicalIndicators.calculateMacd(prices)
-
-                val sma20 =
-                    prices.takeLast(20).average()
-
-                val sma50 =
-                    prices.takeLast(50).average()
-
-                val latestPrice = prices.last()
-
-                val rsi = rsiValues.lastOrNull() ?: return null
-                val macd = macdData.first.lastOrNull() ?: return null
-                val signalLine = macdData.second.lastOrNull() ?: return null
-
-                val bullish =
-                    latestPrice > sma20 &&
-                    sma20 > sma50 &&
-                    macd > signalLine &&
-                    rsi > 50.0
-
-                val bearish =
-                    latestPrice < sma20 &&
-                    sma20 < sma50 &&
-                    macd < signalLine &&
-                    rsi < 50.0
-
-                val direction = when {
-                    bullish -> TimeframeDirection.BULLISH
-                    bearish -> TimeframeDirection.BEARISH
-                    else -> TimeframeDirection.NEUTRAL
-                }
-
-                val score = when (direction) {
-                    TimeframeDirection.BULLISH ->
-                        (
-                            50 +
-                            if (rsi > 55) 15 else 5 +
-                            if (macd > signalLine) 20 else 0 +
-                            if (latestPrice > sma20) 15 else 0
-                        ).coerceIn(0, 100)
-
-                    TimeframeDirection.BEARISH ->
-                        (
-                            50 +
-                            if (rsi < 45) 15 else 5 +
-                            if (macd < signalLine) 20 else 0 +
-                            if (latestPrice < sma20) 15 else 0
-                        ).coerceIn(0, 100)
-
-                    TimeframeDirection.NEUTRAL -> 50
-                }
-
-                results.add(
-                    TimeframeResult(
-                        interval = interval,
-                        direction = direction,
-                        score = score,
-                        latestPrice = latestPrice,
-                        sma20 = sma20,
-                        sma50 = sma50,
-                        rsi = rsi,
-                        macd = macd,
-                        signalLine = signalLine,
-                        candleCloseTime = candles.last().closeTime
-                    )
-                )
+                val candles = marketData[interval] ?: return null
+                val result = analyzeTimeframe(interval, candles)
+                    ?: return null
+                results.add(result)
             }
 
             val weightMap = weights(style)
@@ -189,12 +170,9 @@ object MultiTimeframeAnalyzer {
             var sellScore = 0.0
 
             for (result in results) {
-
-                val weight =
-                    weightMap[result.interval] ?: 0
+                val weight = weightMap[result.interval] ?: 0
 
                 when (result.direction) {
-
                     TimeframeDirection.BULLISH ->
                         buyScore += weight * result.score / 100.0
 
@@ -208,20 +186,13 @@ object MultiTimeframeAnalyzer {
             val finalBuy = buyScore.toInt().coerceIn(0, 100)
             val finalSell = sellScore.toInt().coerceIn(0, 100)
 
-            val bullishCount =
-                results.count {
-                    it.direction == TimeframeDirection.BULLISH
-                }
+            val bullishCount = results.count {
+                it.direction == TimeframeDirection.BULLISH
+            }
 
-            val bearishCount =
-                results.count {
-                    it.direction == TimeframeDirection.BEARISH
-                }
-
-            val agreement = maxOf(
-                bullishCount,
-                bearishCount
-            ) * 100 / 6
+            val bearishCount = results.count {
+                it.direction == TimeframeDirection.BEARISH
+            }
 
             val direction = when {
                 finalBuy >= 65 && finalBuy > finalSell ->
@@ -239,6 +210,8 @@ object MultiTimeframeAnalyzer {
                 TimeframeDirection.NEUTRAL -> 0
             }
 
+            val agreement = dominantCount * 100 / 6
+
             val signalAllowed =
                 direction != TimeframeDirection.NEUTRAL &&
                 dominantCount >= 4 &&
@@ -253,21 +226,10 @@ object MultiTimeframeAnalyzer {
 
             val reasons = mutableListOf<String>()
 
-            reasons.add(
-                "سبک معاملاتی: ${style.name}"
-            )
-
-            reasons.add(
-                "توافق تایم‌فریم‌ها: $agreement درصد"
-            )
-
-            reasons.add(
-                "تایم‌فریم‌های صعودی: $bullishCount از ۶"
-            )
-
-            reasons.add(
-                "تایم‌فریم‌های نزولی: $bearishCount از ۶"
-            )
+            reasons.add("سبک معاملاتی: ${style.name}")
+            reasons.add("توافق تایم‌فریم‌ها: $agreement درصد")
+            reasons.add("تایم‌فریم‌های صعودی: $bullishCount از ۶")
+            reasons.add("تایم‌فریم‌های نزولی: $bearishCount از ۶")
 
             if (!signalAllowed) {
                 reasons.add(
