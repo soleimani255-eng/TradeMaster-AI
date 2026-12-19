@@ -8,34 +8,58 @@ data class LiveCryptoAnalysis(
     val rsi: Double,
     val macd: Double,
     val signalLine: Double,
-    val result: SignalResult
+    val result: SignalResult,
+    val trend: String,
+    val volumeRatio: Double,
+    val candleCloseTime: Long
 )
 
 object CryptoSignalAnalyzer {
 
     fun analyze(
         symbol: String,
-        closePrices: List<Double>
+        allCandles: List<MarketCandle>
     ): LiveCryptoAnalysis? {
-
-        if (closePrices.size < 35) return null
-
-        if (closePrices.any {
-                !it.isFinite() || it <= 0.0
-            }) {
-            return null
-        }
 
         return try {
 
-            val rsiValues =
-                TechnicalIndicators.calculateRsi(closePrices, 14)
+            // فقط کندل‌هایی که زمان بسته‌شدنشان گذشته است
+            val candles = allCandles.filter {
+                it.closeTime < System.currentTimeMillis()
+            }
 
-            val macdData =
-                TechnicalIndicators.calculateMacd(closePrices)
+            // حداقل داده موردنیاز
+            if (candles.size < 55) return null
+
+            if (candles.any {
+                    !it.close.isFinite() ||
+                    !it.volume.isFinite() ||
+                    it.close <= 0.0 ||
+                    it.volume < 0.0
+                }) {
+                return null
+            }
+
+            val closePrices = candles.map { it.close }
+            val volumes = candles.map { it.volume }
+
+            val latestPrice = closePrices.last()
+
+            // محاسبه RSI
+            val rsiValues =
+                TechnicalIndicators.calculateRsi(
+                    closePrices,
+                    14
+                )
 
             val latestRsi =
                 rsiValues.lastOrNull() ?: return null
+
+            // محاسبه MACD
+            val macdData =
+                TechnicalIndicators.calculateMacd(
+                    closePrices
+                )
 
             val latestMacd =
                 macdData.first.lastOrNull() ?: return null
@@ -43,17 +67,141 @@ object CryptoSignalAnalyzer {
             val latestSignal =
                 macdData.second.lastOrNull() ?: return null
 
-            val signalResult =
+            // میانگین متحرک ساده
+            fun sma(
+                values: List<Double>,
+                period: Int
+            ): Double {
+
+                if (values.size < period) return 0.0
+
+                return values
+                    .takeLast(period)
+                    .average()
+            }
+
+            val sma20 = sma(closePrices, 20)
+            val sma50 = sma(closePrices, 50)
+
+            // تشخیص روند
+            val bullishTrend =
+                latestPrice > sma20 && sma20 > sma50
+
+            val bearishTrend =
+                latestPrice < sma20 && sma20 < sma50
+
+            val trendText = when {
+                bullishTrend -> "صعودی"
+                bearishTrend -> "نزولی"
+                else -> "خنثی یا نامشخص"
+            }
+
+            // بررسی حجم معاملات
+            val previousVolumes =
+                volumes.dropLast(1).takeLast(20)
+
+            val averageVolume =
+                previousVolumes.average()
+
+            val latestVolume = volumes.last()
+
+            val volumeRatio =
+                if (averageVolume > 0.0) {
+                    latestVolume / averageVolume
+                } else {
+                    0.0
+                }
+
+            val volumeConfirmed =
+                volumeRatio >= 0.8
+
+            // تحلیل اولیه موتور سیگنال
+            val originalResult =
                 SignalEngine.analyze(closePrices)
+
+            val reasons =
+                originalResult.reasons.toMutableList()
+
+            reasons.add("روند بازار: $trendText")
+
+            reasons.add(
+                "نسبت حجم معاملات به میانگین: " +
+                    String.format(
+                        java.util.Locale.US,
+                        "%.2f",
+                        volumeRatio
+                    )
+            )
+
+            if (volumeConfirmed) {
+                reasons.add("حجم معاملات تأیید اولیه شده است.")
+            } else {
+                reasons.add(
+                    "حجم معاملات برای تأیید سیگنال کافی نیست."
+                )
+            }
+
+            // بررسی هم‌جهتی MACD
+            val macdBullish =
+                latestMacd > latestSignal
+
+            val macdBearish =
+                latestMacd < latestSignal
+
+            val finalType = when {
+
+                originalResult.type == SignalType.BUY &&
+                    bullishTrend &&
+                    macdBullish &&
+                    volumeConfirmed -> {
+                    SignalType.BUY
+                }
+
+                originalResult.type == SignalType.SELL &&
+                    bearishTrend &&
+                    macdBearish &&
+                    volumeConfirmed -> {
+                    SignalType.SELL
+                }
+
+                else -> {
+                    reasons.add(
+                        "شرایط تأیید هم‌زمان برای خرید یا فروش کامل نیست."
+                    )
+                    SignalType.HOLD
+                }
+            }
+
+            // تعدیل امتیاز بر اساس تأیید روند و حجم
+            val scoreAdjustment = when {
+
+                finalType == SignalType.BUY ||
+                    finalType == SignalType.SELL -> 10
+
+                else -> -10
+            }
+
+            val finalScore =
+                (originalResult.score + scoreAdjustment)
+                    .coerceIn(0, 100)
+
+            val finalResult = originalResult.copy(
+                type = finalType,
+                score = finalScore,
+                reasons = reasons
+            )
 
             LiveCryptoAnalysis(
                 symbol = symbol,
                 analyzedAt = System.currentTimeMillis(),
-                latestPrice = closePrices.last(),
+                latestPrice = latestPrice,
                 rsi = latestRsi,
                 macd = latestMacd,
                 signalLine = latestSignal,
-                result = signalResult
+                result = finalResult,
+                trend = trendText,
+                volumeRatio = volumeRatio,
+                candleCloseTime = candles.last().closeTime
             )
 
         } catch (e: Exception) {
