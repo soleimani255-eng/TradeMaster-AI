@@ -114,7 +114,7 @@ jobs:
             "platform-tools" \
             "platforms;android-35" \
             "build-tools;35.0.0"
-
+          
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
 
       - name: Copy latest application files
@@ -154,15 +154,16 @@ jobs:
 
           echo "Kotlin files copied successfully."
 
-      - name: Configure Android Manifest
+      - name: Configure and Validate Android Manifest
         run: |
           set -e
 
           SOURCE_MANIFEST="$GITHUB_WORKSPACE/AndroidManifest.xml"
           TARGET_MANIFEST="$PROJECT_DIR/app/src/main/AndroidManifest.xml"
 
+          mkdir -p "$(dirname "$TARGET_MANIFEST")"
+
           if [ -f "$SOURCE_MANIFEST" ]; then
-            mkdir -p "$(dirname "$TARGET_MANIFEST")"
             cp -f "$SOURCE_MANIFEST" "$TARGET_MANIFEST"
           fi
 
@@ -171,27 +172,55 @@ jobs:
             exit 1
           fi
 
-          echo "===== FINAL ANDROID MANIFEST ====="
-          cat "$TARGET_MANIFEST"
-          echo "===== END ANDROID MANIFEST ====="
-
           python3 - "$TARGET_MANIFEST" <<'PY'
           import sys
+          import re
           import xml.etree.ElementTree as ET
 
-          manifest_path = sys.argv[1]
+          path = sys.argv[1]
+
+          with open(path, "r", encoding="utf-8-sig") as f:
+              content = f.read()
+
+          content = re.sub(
+              r'<\?xml\s+[^?]*\?>',
+              '',
+              content,
+              flags=re.IGNORECASE
+          )
+
+          content = content.lstrip()
+
+          content = '<?xml version="1.0" encoding="utf-8"?>\n' + content
+
+          if "android.permission.INTERNET" not in content:
+              if not re.search(r'<application(?:\s|>)', content):
+                  print("ERROR: Application tag not found")
+                  sys.exit(1)
+
+              content = re.sub(
+                  r'(?=<application(?:\s|>))',
+                  '    <uses-permission android:name="android.permission.INTERNET" />\n',
+                  content,
+                  count=1
+              )
+
+          with open(path, "w", encoding="utf-8", newline="\n") as f:
+              f.write(content)
 
           try:
-              ET.parse(manifest_path)
-              print("MANIFEST XML IS VALID")
+              ET.parse(path)
+              print("SUCCESS: Android Manifest XML is valid.")
           except ET.ParseError as error:
-              print("MANIFEST XML ERROR:")
+              print("ERROR: Invalid Android Manifest:")
               print(error)
               sys.exit(1)
+
+          print("SUCCESS: Manifest configuration completed.")
           PY
 
-          echo "Manifest validation completed successfully."
-
+          echo "===== MANIFEST VALIDATION COMPLETE ====="
+          
       - name: Copy TradeMaster app icon
         run: |
           set -e
@@ -200,15 +229,15 @@ jobs:
           TARGET_DIR="$PROJECT_DIR/app/src/main/res/drawable-nodpi"
 
           if [ ! -f "$SOURCE_ICON" ]; then
-            echo "ERROR: TradeMaster icon not found: $SOURCE_ICON"
+            echo "ERROR: TradeMaster icon not found"
             exit 1
           fi
 
           mkdir -p "$TARGET_DIR"
+
           cp -f "$SOURCE_ICON" "$TARGET_DIR/trademaster_icon.png"
 
           echo "TradeMaster icon copied successfully."
-          ls -lh "$TARGET_DIR/trademaster_icon.png"
 
       - name: Copy Splash Screen resources
         run: |
@@ -237,9 +266,6 @@ jobs:
             "$TARGET_RES/drawable/splash_background.xml"
 
           echo "Splash Screen resources copied successfully."
-
-          ls -lh "$TARGET_RES/values/styles.xml"
-          ls -lh "$TARGET_RES/drawable/splash_background.xml"
 
       - name: Configure version and stable signing
         env:
@@ -305,7 +331,7 @@ jobs:
           EOF
 
           echo "KEYSTORE_FILE=$KEYSTORE_FILE" >> "$GITHUB_ENV"
-
+          
       - name: Build APK with automatic retry
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -317,9 +343,7 @@ jobs:
           cd "$PROJECT_DIR"
 
           for ATTEMPT in 1 2 3; do
-            echo "=================================="
             echo "BUILD ATTEMPT $ATTEMPT OF 3"
-            echo "=================================="
 
             if gradle \
               --no-daemon \
@@ -333,7 +357,6 @@ jobs:
             fi
 
             if [ "$ATTEMPT" -lt 3 ]; then
-              echo "Build failed. Waiting before retry..."
               sleep 30
             fi
           done
@@ -355,14 +378,6 @@ jobs:
 
           echo "APK created successfully:"
           ls -lh "$APK"
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: TradeMaster-AI-Signed-${{ github.run_number }}
-          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
--lh "$APK"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
