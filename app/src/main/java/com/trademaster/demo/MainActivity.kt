@@ -41,7 +41,7 @@ data class MarketCandle(
 
 class MainActivity : Activity() {
 
-    private val appVersion = "1.2"
+    private val appVersion = "1.6"
 
     private val prefsName = "trademaster_history"
     private val historyKey = "signals"
@@ -683,502 +683,312 @@ class MainActivity : Activity() {
         addActionButton("بازگشت به صفحه اصلی") {
             showHome()
         }
-    }    // دریافت کندل‌های واقعی بازار از Binance
-    
-private fun fetchMarketData(
-    symbol: String,
-    callback: (List<MarketCandle>?, String?) -> Unit
-) {
+    } // پایان تابع نمایش اندیکاتورها
 
-    Thread {
-
-        val servers = listOf(
-            "https://data-api.binance.vision",
-            "https://api-gcp.binance.com",
-            "https://api1.binance.com",
-            "https://api2.binance.com",
-            "https://api3.binance.com"
+    // دریافت کندل‌های بازار از Binance
+    private fun fetchMarketData(
+        symbol: String,
+        callback: (List<MarketCandle>?, String?) -> Unit
+    ) {
+        fetchMarketData(
+            symbol = symbol,
+            interval = "1h",
+            limit = 100,
+            callback = callback
         )
+    }
 
-        var result: List<MarketCandle>? = null
-        var lastError = "اتصال به سرورهای بازار ناموفق بود."
+    // دریافت داده در تایم‌فریم و تعداد کندل دلخواه
+    private fun fetchMarketData(
+        symbol: String,
+        interval: String,
+        limit: Int,
+        callback: (List<MarketCandle>?, String?) -> Unit
+    ) {
+        val supportedIntervals = setOf("15m", "1h", "4h", "1d", "1w", "1M")
 
-        for (server in servers) {
+        if (interval !in supportedIntervals) {
+            mainHandler.post {
+                callback(null, "تایم‌فریم انتخاب‌شده پشتیبانی نمی‌شود.")
+            }
+            return
+        }
 
-            var connection: HttpURLConnection? = null
+        Thread {
+            val servers = listOf(
+                "https://data-api.binance.vision",
+                "https://api-gcp.binance.com",
+                "https://api1.binance.com",
+                "https://api2.binance.com",
+                "https://api3.binance.com"
+            )
 
-            try {
+            var result: List<MarketCandle>? = null
+            var lastError = "اتصال به سرورهای بازار ناموفق بود."
 
-                val requestUrl =
-                    "$server/api/v3/klines" +
-                        "?symbol=$symbol&interval=1h&limit=100"
+            for (server in servers) {
+                var connection: HttpURLConnection? = null
 
-                connection =
-                    URL(requestUrl).openConnection() as HttpURLConnection
+                try {
+                    val requestUrl =
+                        "$server/api/v3/klines" +
+                            "?symbol=$symbol" +
+                            "&interval=$interval" +
+                            "&limit=${limit.coerceIn(1, 1000)}"
 
-                connection.requestMethod = "GET"
-                connection.connectTimeout = 15000
-                connection.readTimeout = 15000
-                connection.instanceFollowRedirects = true
+                    connection =
+                        URL(requestUrl).openConnection() as HttpURLConnection
 
-                connection.setRequestProperty(
-                    "Accept",
-                    "application/json"
-                )
+                    connection.requestMethod = "GET"
+                    connection.connectTimeout = 15000
+                    connection.readTimeout = 15000
+                    connection.instanceFollowRedirects = true
+                    connection.setRequestProperty("Accept", "application/json")
+                    connection.setRequestProperty(
+                        "User-Agent",
+                        "TradeMaster-AI/1.6 Android"
+                    )
+                    connection.setRequestProperty("Cache-Control", "no-cache")
 
-                connection.setRequestProperty(
-                    "User-Agent",
-                    "TradeMaster-AI/1.3 Android"
-                )
+                    val responseCode = connection.responseCode
 
-                connection.setRequestProperty(
-                    "Cache-Control",
-                    "no-cache"
-                )
-
-                val responseCode = connection.responseCode
-
-                if (responseCode != HttpURLConnection.HTTP_OK) {
-
-                    val errorBody =
-                        connection.errorStream
+                    if (responseCode != HttpURLConnection.HTTP_OK) {
+                        val errorBody = connection.errorStream
                             ?.bufferedReader()
                             ?.use { it.readText() }
                             ?: ""
 
-                    lastError =
-                        "HTTP $responseCode از سرور $server"
-
-                    if (errorBody.isNotBlank()) {
-                        lastError += " : $errorBody"
+                        lastError = "HTTP $responseCode از سرور $server"
+                        if (errorBody.isNotBlank()) {
+                            lastError += " : $errorBody"
+                        }
+                        continue
                     }
 
-                    continue
-                }
+                    val response = connection.inputStream
+                        .bufferedReader()
+                        .use { it.readText() }
 
-                val response = connection.inputStream
-                    .bufferedReader()
-                    .use { it.readText() }
+                    val json = JSONArray(response)
+                    val candles = mutableListOf<MarketCandle>()
 
-                val json = JSONArray(response)
-
-                val candles = mutableListOf<MarketCandle>()
-
-                for (i in 0 until json.length()) {
-
-                    val item = json.getJSONArray(i)
-
-                    candles.add(
-                        MarketCandle(
-                            openTime = item.getLong(0),
-                            open = item.getString(1).toDouble(),
-                            high = item.getString(2).toDouble(),
-                            low = item.getString(3).toDouble(),
-                            close = item.getString(4).toDouble(),
-                            volume = item.getString(5).toDouble(),
-                            closeTime = item.getLong(6)
+                    for (i in 0 until json.length()) {
+                        val item = json.getJSONArray(i)
+                        candles.add(
+                            MarketCandle(
+                                openTime = item.getLong(0),
+                                open = item.getString(1).toDouble(),
+                                high = item.getString(2).toDouble(),
+                                low = item.getString(3).toDouble(),
+                                close = item.getString(4).toDouble(),
+                                volume = item.getString(5).toDouble(),
+                                closeTime = item.getLong(6)
+                            )
                         )
-                    )
+                    }
+
+                    if (candles.isNotEmpty()) {
+                        result = candles
+                        break
+                    }
+
+                    lastError = "اطلاعات دریافتی از سرور خالی است."
+                } catch (e: Exception) {
+                    lastError = e.message ?: "خطای نامشخص در دریافت اطلاعات"
+                } finally {
+                    connection?.disconnect()
                 }
-
-                if (candles.isNotEmpty()) {
-                    result = candles
-                    break
-                }
-
-                lastError = "اطلاعات دریافتی از سرور خالی است."
-
-            } catch (e: Exception) {
-
-                lastError =
-                    e.message ?: "خطای نامشخص در دریافت اطلاعات"
-
-            } finally {
-
-                connection?.disconnect()
-
             }
 
-private fun fetchMarketData(
-    symbol: String,
-    callback: (List<MarketCandle>?, String?) -> Unit
-) {
-    fetchMarketData(
-        symbol = symbol,
-        interval = "1h",
-        limit = 100,
-        callback = callback
-    )
-}
-
-private fun fetchMarketData(
-    symbol: String,
-    interval: String,
-    limit: Int,
-    callback: (List<MarketCandle>?, String?) -> Unit
-) {
-
-    val supportedIntervals = setOf(
-        "15m",
-        "1h",
-        "4h",
-        "1d",
-        "1w",
-        "1M"
-    )
-
-    if (interval !in supportedIntervals) {
-        mainHandler.post {
-            callback(
-                null,
-                "تایم‌فریم انتخاب‌شده پشتیبانی نمی‌شود."
-            )
-        }
-        return
+            mainHandler.post {
+                callback(
+                    result,
+                    if (result == null) lastError else null
+                )
+            }
+        }.start()
     }
 
-    Thread {
-
-        val servers = listOf(
-            "https://data-api.binance.vision",
-            "https://api-gcp.binance.com",
-            "https://api1.binance.com",
-            "https://api2.binance.com",
-            "https://api3.binance.com"
-        )
-
-        var result: List<MarketCandle>? = null
-        var lastError = "اتصال به سرورهای بازار ناموفق بود."
-
-        for (server in servers) {
-
-            var connection: HttpURLConnection? = null
-
-            try {
-
-                val requestUrl =
-                    "$server/api/v3/klines" +
-                        "?symbol=$symbol" +
-                        "&interval=$interval" +
-                        "&limit=${limit.coerceIn(1, 1000)}"
-
-                connection =
-                    URL(requestUrl).openConnection() as HttpURLConnection
-
-                connection.requestMethod = "GET"
-                connection.connectTimeout = 15000
-                connection.readTimeout = 15000
-                connection.instanceFollowRedirects = true
-
-                connection.setRequestProperty(
-                    "Accept",
-                    "application/json"
-                )
-
-                connection.setRequestProperty(
-                    "User-Agent",
-                    "TradeMaster-AI/1.6 Android"
-                )
-
-                connection.setRequestProperty(
-                    "Cache-Control",
-                    "no-cache"
-                )
-
-                val responseCode = connection.responseCode
-
-                if (responseCode != HttpURLConnection.HTTP_OK) {
-
-                    lastError =
-                        "HTTP $responseCode از سرور $server"
-
-                    continue
-                }
-
-                val response = connection.inputStream
-                    .bufferedReader()
-                    .use { it.readText() }
-
-                val json = JSONArray(response)
-
-                val candles = mutableListOf<MarketCandle>()
-
-                for (i in 0 until json.length()) {
-
-                    val item = json.getJSONArray(i)
-
-                    candles.add(
-                        MarketCandle(
-                            openTime = item.getLong(0),
-                            open = item.getString(1).toDouble(),
-                            high = item.getString(2).toDouble(),
-                            low = item.getString(3).toDouble(),
-                            close = item.getString(4).toDouble(),
-                            volume = item.getString(5).toDouble(),
-                            closeTime = item.getLong(6)
-                        )
-                    )
-                }
-
-                if (candles.isNotEmpty()) {
-                    result = candles
-                    break
-                }
-
-                lastError = "اطلاعات دریافتی از سرور خالی است."
-
-            } catch (e: Exception) {
-
-                lastError =
-                    e.message ?: "خطای نامشخص در دریافت اطلاعات"
-
-            } finally {
-
-                connection?.disconnect()
-
-            }
-        }
-
-        mainHandler.post {
-            callback(
-                result,
-                if (result == null) lastError else null
-            )
-        }
-
-    }.start()
-}
+    // تحلیل بازار با شش تایم‌فریم
     private fun showCryptoMarket() {
+        setupScreen("بازار رمزارزها")
 
-    setupScreen("بازار رمزارزها")
-
-    addWarning(
-        "تحلیل چندتایم‌فریمی نسخه ۱٫۶: " +
-        "اطلاعات از Binance دریافت می‌شود. " +
-        "سیگنال‌ها آزمایشی هستند و سفارش واقعی ثبت نمی‌شود."
-    )
-
-    var selectedStyle = TradingStyle.DAY_TRADING
-
-    fun styleName(style: TradingStyle): String {
-        return when (style) {
-            TradingStyle.SCALPING -> "اسکالپ"
-            TradingStyle.DAY_TRADING -> "معاملات روزانه"
-            TradingStyle.SWING -> "سوئینگ"
-        }
-    }
-
-    fun directionName(direction: TimeframeDirection): String {
-        return when (direction) {
-            TimeframeDirection.BULLISH -> "صعودی"
-            TimeframeDirection.BEARISH -> "نزولی"
-            TimeframeDirection.NEUTRAL -> "خنثی"
-        }
-    }
-
-    fun createMarketView(title: String): TextView {
-
-        val view = TextView(this).apply {
-            text = "$title\nدر حال دریافت اطلاعات..."
-            textSize = 15f
-            setTextColor(Color.rgb(25, 45, 70))
-            setPadding(16.dp(), 18.dp(), 16.dp(), 18.dp())
-            setBackgroundColor(Color.WHITE)
-        }
-
-        val params = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
+        addWarning(
+            "تحلیل چندتایم‌فریمی نسخه ۱٫۶: " +
+                "اطلاعات از Binance دریافت می‌شود. " +
+                "سیگنال‌ها آزمایشی هستند و سفارش واقعی ثبت نمی‌شود."
         )
 
-        params.setMargins(0, 6.dp(), 0, 10.dp())
+        var selectedStyle = TradingStyle.DAY_TRADING
 
-        content.addView(view, params)
+        fun styleName(style: TradingStyle): String {
+            return when (style) {
+                TradingStyle.SCALPING -> "اسکالپ"
+                TradingStyle.DAY_TRADING -> "معاملات روزانه"
+                TradingStyle.SWING -> "سوئینگ"
+            }
+        }
 
-        return view
-    }
+        fun directionName(direction: TimeframeDirection): String {
+            return when (direction) {
+                TimeframeDirection.BULLISH -> "صعودی"
+                TimeframeDirection.BEARISH -> "نزولی"
+                TimeframeDirection.NEUTRAL -> "خنثی"
+            }
+        }
 
-    val btcView = createMarketView("بیت‌کوین (BTC)")
-    val ethView = createMarketView("اتریوم (ETH)")
+        fun createMarketView(title: String): TextView {
+            val view = TextView(this).apply {
+                text = "$title\nدر حال دریافت اطلاعات..."
+                textSize = 15f
+                setTextColor(Color.rgb(25, 45, 70))
+                setPadding(16.dp(), 18.dp(), 16.dp(), 18.dp())
+                setBackgroundColor(Color.WHITE)
+            }
 
-    fun loadMarket() {
+            val params = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            params.setMargins(0, 6.dp(), 0, 10.dp())
+            content.addView(view, params)
+            return view
+        }
 
-        val intervals = listOf(
-            "15m", "1h", "4h", "1d", "1w", "1M"
-        )
+        val btcView = createMarketView("بیت‌کوین (BTC)")
+        val ethView = createMarketView("اتریوم (ETH)")
 
-        val currentStyle = selectedStyle
+        fun loadMarket() {
+            val intervals = listOf("15m", "1h", "4h", "1d", "1w", "1M")
+            val currentStyle = selectedStyle
 
-        btcView.text =
-            "بیت‌کوین (BTC)\nدر حال دریافت شش تایم‌فریم..."
+            btcView.text = "بیت‌کوین (BTC)\nدر حال دریافت شش تایم‌فریم..."
+            ethView.text = "اتریوم (ETH)\nدر حال دریافت شش تایم‌فریم..."
 
-        ethView.text =
-            "اتریوم (ETH)\nدر حال دریافت شش تایم‌فریم..."
+            fun loadSymbol(
+                view: TextView,
+                title: String,
+                symbol: String
+            ) {
+                val marketData = mutableMapOf<String, List<MarketCandle>>()
+                val errors = mutableListOf<String>()
+                var completed = 0
 
-        fun loadSymbol(
-            view: TextView,
-            title: String,
-            symbol: String
-        ) {
+                fun displayResult() {
+                    if (errors.isNotEmpty()) {
+                        view.text = "$title\n\nتحلیل کامل انجام نشد.\n" +
+                            errors.joinToString("\n")
+                        return
+                    }
 
-            val marketData =
-                mutableMapOf<String, List<MarketCandle>>()
-
-            val errors =
-                mutableListOf<String>()
-
-            var completed = 0
-
-            fun displayResult() {
-
-                if (errors.isNotEmpty()) {
-                    view.text =
-                        "$title\n\n" +
-                        "تحلیل کامل انجام نشد.\n" +
-                        errors.joinToString("\n")
-                    return
-                }
-
-                val analysis =
-                    MultiTimeframeAnalyzer.analyze(
+                    val analysis = MultiTimeframeAnalyzer.analyze(
                         marketData,
                         currentStyle
                     )
 
-                if (analysis == null) {
+                    if (analysis == null) {
+                        view.text =
+                            "$title\nاطلاعات کافی برای تحلیل دریافت نشد."
+                        return
+                    }
+
+                    val signalText = when {
+                        !analysis.signalAllowed -> "انتظار"
+                        analysis.direction == TimeframeDirection.BULLISH -> "خرید"
+                        analysis.direction == TimeframeDirection.BEARISH -> "فروش"
+                        else -> "انتظار"
+                    }
+
+                    val details = analysis.timeframeResults.joinToString(
+                        "\n\n"
+                    ) { item ->
+                        val timeName = when (item.interval) {
+                            "15m" -> "۱۵ دقیقه"
+                            "1h" -> "یک ساعت"
+                            "4h" -> "چهار ساعت"
+                            "1d" -> "روزانه"
+                            "1w" -> "هفتگی"
+                            "1M" -> "ماهانه"
+                            else -> item.interval
+                        }
+
+                        "$timeName:\n" +
+                            "روند: ${directionName(item.direction)}\n" +
+                            "امتیاز: ${item.score}\n" +
+                            "قیمت: ${formatPrice(item.latestPrice)} USDT\n" +
+                            "RSI: ${String.format(Locale.US, "%.2f", item.rsi)}\n" +
+                            "MACD: ${String.format(Locale.US, "%.6f", item.macd)}"
+                    }
+
+                    val reasonsText =
+                        analysis.reasons.joinToString("\n") { "• $it" }
+
+                    val latestPrice =
+                        marketData["1h"]?.lastOrNull()?.close ?: 0.0
+
                     view.text =
-                        "$title\nاطلاعات کافی برای تحلیل دریافت نشد."
-                    return
+                        "$title\n\n" +
+                            "قیمت آخرین کندل یک‌ساعته: " +
+                            "${formatPrice(latestPrice)} USDT\n\n" +
+                            "------ نتیجه تحلیل چندتایم‌فریمی ------\n" +
+                            "سبک معاملاتی: ${styleName(currentStyle)}\n" +
+                            "سیگنال: $signalText\n" +
+                            "امتیاز خرید: ${analysis.buyScore}\n" +
+                            "امتیاز فروش: ${analysis.sellScore}\n" +
+                            "امتیاز نهایی: ${analysis.score} از ۱۰۰\n" +
+                            "توافق تایم‌فریم‌ها: ${analysis.agreement} درصد\n" +
+                            "اجازه صدور سیگنال: " +
+                            (if (analysis.signalAllowed) "بله" else "خیر") +
+                            "\n\n" +
+                            "------ جزئیات شش تایم‌فریم ------\n" +
+                            details + "\n\n" +
+                            "------ دلایل تحلیل ------\n" +
+                            reasonsText + "\n\n" +
+                            "وضعیت: آزمایشی؛ بدون ارسال سفارش واقعی"
                 }
 
-                val signalText = when {
-                    !analysis.signalAllowed -> "انتظار"
-                    analysis.direction == TimeframeDirection.BULLISH ->
-                        "خرید"
-                    analysis.direction == TimeframeDirection.BEARISH ->
-                        "فروش"
-                    else -> "انتظار"
-                }
+                for (interval in intervals) {
+                    fetchMarketData(symbol, interval, 100) { candles, error ->
+                        if (error != null || candles == null) {
+                            errors.add(
+                                "$interval: ${error ?: "داده دریافت نشد"}"
+                            )
+                        } else {
+                            marketData[interval] = candles
+                        }
 
-                val details = analysis.timeframeResults.joinToString(
-                    "\n\n"
-                ) { item ->
-
-                    val timeName = when (item.interval) {
-                        "15m" -> "۱۵ دقیقه"
-                        "1h" -> "یک ساعت"
-                        "4h" -> "چهار ساعت"
-                        "1d" -> "روزانه"
-                        "1w" -> "هفتگی"
-                        "1M" -> "ماهانه"
-                        else -> item.interval
-                    }
-
-                    "$timeName:\n" +
-                    "روند: ${directionName(item.direction)}\n" +
-                    "امتیاز: ${item.score}\n" +
-                    "قیمت: ${formatPrice(item.latestPrice)} USDT\n" +
-                    "RSI: ${String.format(Locale.US, "%.2f", item.rsi)}\n" +
-                    "MACD: ${String.format(Locale.US, "%.6f", item.macd)}"
-                }
-
-                val reasonsText =
-                    analysis.reasons.joinToString("\n") { "• $it" }
-
-                val latestPrice =
-                    marketData["1h"]?.lastOrNull()?.close ?: 0.0
-
-                view.text =
-                    "$title\n\n" +
-                    "قیمت فعلی آخرین کندل یک‌ساعته: " +
-                    "${formatPrice(latestPrice)} USDT\n\n" +
-
-                    "------ نتیجه تحلیل چندتایم‌فریمی ------\n" +
-                    "سبک معاملاتی: ${styleName(currentStyle)}\n" +
-                    "سیگنال: $signalText\n" +
-                    "امتیاز خرید: ${analysis.buyScore}\n" +
-                    "امتیاز فروش: ${analysis.sellScore}\n" +
-                    "امتیاز نهایی: ${analysis.score} از ۱۰۰\n" +
-                    "توافق تایم‌فریم‌ها: ${analysis.agreement} درصد\n" +
-                    "اجازه صدور سیگنال: " +
-(if (analysis.signalAllowed) "بله" else "خیر") +
-"\n\n" +
-
-                    "------ جزئیات شش تایم‌فریم ------\n" +
-                    details + "\n\n" +
-
-                    "------ دلایل تحلیل ------\n" +
-                    reasonsText + "\n\n" +
-
-                    "وضعیت: آزمایشی؛ بدون ارسال سفارش واقعی"
-            }
-
-            for (interval in intervals) {
-
-                fetchMarketData(
-                    symbol,
-                    interval,
-                    100
-                ) { candles, error ->
-
-                    if (error != null || candles == null) {
-                        errors.add(
-                            "$interval: ${error ?: "داده دریافت نشد"}"
-                        )
-                    } else {
-                        marketData[interval] = candles
-                    }
-
-                    completed++
-
-                    if (completed == intervals.size) {
-                        displayResult()
+                        completed++
+                        if (completed == intervals.size) {
+                            displayResult()
+                        }
                     }
                 }
             }
+
+            loadSymbol(btcView, "بیت‌کوین (BTC)", "BTCUSDT")
+            loadSymbol(ethView, "اتریوم (ETH)", "ETHUSDT")
         }
 
-        loadSymbol(
-            btcView,
-            "بیت‌کوین (BTC)",
-            "BTCUSDT"
-        )
+        addActionButton("تغییر سبک معاملاتی") {
+            selectedStyle = when (selectedStyle) {
+                TradingStyle.SCALPING -> TradingStyle.DAY_TRADING
+                TradingStyle.DAY_TRADING -> TradingStyle.SWING
+                TradingStyle.SWING -> TradingStyle.SCALPING
+            }
+            loadMarket()
+        }
 
-        loadSymbol(
-            ethView,
-            "اتریوم (ETH)",
-            "ETHUSDT"
-        )
-    }
+        addActionButton("به‌روزرسانی اطلاعات و تحلیل") {
+            loadMarket()
+        }
 
-    addActionButton(
-        "سبک معاملاتی: ${styleName(selectedStyle)} - تغییر سبک"
-    ) {
-        selectedStyle = when (selectedStyle) {
-            TradingStyle.SCALPING ->
-                TradingStyle.DAY_TRADING
-
-            TradingStyle.DAY_TRADING ->
-                TradingStyle.SWING
-
-            TradingStyle.SWING ->
-                TradingStyle.SCALPING
+        addActionButton("بازگشت به صفحه اصلی") {
+            showHome()
         }
 
         loadMarket()
     }
-
-    addActionButton("به‌روزرسانی اطلاعات و تحلیل") {
-        loadMarket()
-    }
-
-    addActionButton("بازگشت به صفحه اصلی") {
-        showHome()
-    }
-
-    loadMarket()
-}
-    }    private inner class PriceChartView(
+    private inner class PriceChartView(
         private val values: List<Double>
     ) : View(this@MainActivity) {
 
