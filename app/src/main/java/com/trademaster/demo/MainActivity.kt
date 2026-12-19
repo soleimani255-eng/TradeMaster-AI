@@ -798,6 +798,145 @@ private fun fetchMarketData(
                 connection?.disconnect()
 
             }
+
+private fun fetchMarketData(
+    symbol: String,
+    callback: (List<MarketCandle>?, String?) -> Unit
+) {
+    fetchMarketData(
+        symbol = symbol,
+        interval = "1h",
+        limit = 100,
+        callback = callback
+    )
+}
+
+private fun fetchMarketData(
+    symbol: String,
+    interval: String,
+    limit: Int,
+    callback: (List<MarketCandle>?, String?) -> Unit
+) {
+
+    val supportedIntervals = setOf(
+        "15m",
+        "1h",
+        "4h",
+        "1d",
+        "1w",
+        "1M"
+    )
+
+    if (interval !in supportedIntervals) {
+        mainHandler.post {
+            callback(
+                null,
+                "تایم‌فریم انتخاب‌شده پشتیبانی نمی‌شود."
+            )
+        }
+        return
+    }
+
+    Thread {
+
+        val servers = listOf(
+            "https://data-api.binance.vision",
+            "https://api-gcp.binance.com",
+            "https://api1.binance.com",
+            "https://api2.binance.com",
+            "https://api3.binance.com"
+        )
+
+        var result: List<MarketCandle>? = null
+        var lastError = "اتصال به سرورهای بازار ناموفق بود."
+
+        for (server in servers) {
+
+            var connection: HttpURLConnection? = null
+
+            try {
+
+                val requestUrl =
+                    "$server/api/v3/klines" +
+                        "?symbol=$symbol" +
+                        "&interval=$interval" +
+                        "&limit=${limit.coerceIn(1, 1000)}"
+
+                connection =
+                    URL(requestUrl).openConnection() as HttpURLConnection
+
+                connection.requestMethod = "GET"
+                connection.connectTimeout = 15000
+                connection.readTimeout = 15000
+                connection.instanceFollowRedirects = true
+
+                connection.setRequestProperty(
+                    "Accept",
+                    "application/json"
+                )
+
+                connection.setRequestProperty(
+                    "User-Agent",
+                    "TradeMaster-AI/1.6 Android"
+                )
+
+                connection.setRequestProperty(
+                    "Cache-Control",
+                    "no-cache"
+                )
+
+                val responseCode = connection.responseCode
+
+                if (responseCode != HttpURLConnection.HTTP_OK) {
+
+                    lastError =
+                        "HTTP $responseCode از سرور $server"
+
+                    continue
+                }
+
+                val response = connection.inputStream
+                    .bufferedReader()
+                    .use { it.readText() }
+
+                val json = JSONArray(response)
+
+                val candles = mutableListOf<MarketCandle>()
+
+                for (i in 0 until json.length()) {
+
+                    val item = json.getJSONArray(i)
+
+                    candles.add(
+                        MarketCandle(
+                            openTime = item.getLong(0),
+                            open = item.getString(1).toDouble(),
+                            high = item.getString(2).toDouble(),
+                            low = item.getString(3).toDouble(),
+                            close = item.getString(4).toDouble(),
+                            volume = item.getString(5).toDouble(),
+                            closeTime = item.getLong(6)
+                        )
+                    )
+                }
+
+                if (candles.isNotEmpty()) {
+                    result = candles
+                    break
+                }
+
+                lastError = "اطلاعات دریافتی از سرور خالی است."
+
+            } catch (e: Exception) {
+
+                lastError =
+                    e.message ?: "خطای نامشخص در دریافت اطلاعات"
+
+            } finally {
+
+                connection?.disconnect()
+
+            }
         }
 
         mainHandler.post {
