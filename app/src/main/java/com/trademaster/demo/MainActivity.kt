@@ -1048,109 +1048,237 @@ private fun fetchMarketData(
                 val reasonsText =
                     if (result.reasons.isEmpty()) {
                         "دلیل مشخصی ثبت نشده است."
-                    } else {
-                        result.reasons.joinToString("\n") { "• $it" }
+
+private fun showCryptoMarket() {
+
+    setupScreen("بازار رمزارزها")
+
+    addWarning(
+        "تحلیل چندتایم‌فریمی نسخه ۱٫۶: " +
+        "اطلاعات از Binance دریافت می‌شود. " +
+        "سیگنال‌ها آزمایشی هستند و سفارش واقعی ثبت نمی‌شود."
+    )
+
+    var selectedStyle = TradingStyle.DAY_TRADING
+
+    fun styleName(style: TradingStyle): String {
+        return when (style) {
+            TradingStyle.SCALPING -> "اسکالپ"
+            TradingStyle.DAY_TRADING -> "معاملات روزانه"
+            TradingStyle.SWING -> "سوئینگ"
+        }
+    }
+
+    fun directionName(direction: TimeframeDirection): String {
+        return when (direction) {
+            TimeframeDirection.BULLISH -> "صعودی"
+            TimeframeDirection.BEARISH -> "نزولی"
+            TimeframeDirection.NEUTRAL -> "خنثی"
+        }
+    }
+
+    fun createMarketView(title: String): TextView {
+
+        val view = TextView(this).apply {
+            text = "$title\nدر حال دریافت اطلاعات..."
+            textSize = 15f
+            setTextColor(Color.rgb(25, 45, 70))
+            setPadding(16.dp(), 18.dp(), 16.dp(), 18.dp())
+            setBackgroundColor(Color.WHITE)
+        }
+
+        val params = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+
+        params.setMargins(0, 6.dp(), 0, 10.dp())
+
+        content.addView(view, params)
+
+        return view
+    }
+
+    val btcView = createMarketView("بیت‌کوین (BTC)")
+    val ethView = createMarketView("اتریوم (ETH)")
+
+    fun loadMarket() {
+
+        val intervals = listOf(
+            "15m", "1h", "4h", "1d", "1w", "1M"
+        )
+
+        val currentStyle = selectedStyle
+
+        btcView.text =
+            "بیت‌کوین (BTC)\nدر حال دریافت شش تایم‌فریم..."
+
+        ethView.text =
+            "اتریوم (ETH)\nدر حال دریافت شش تایم‌فریم..."
+
+        fun loadSymbol(
+            view: TextView,
+            title: String,
+            symbol: String
+        ) {
+
+            val marketData =
+                mutableMapOf<String, List<MarketCandle>>()
+
+            val errors =
+                mutableListOf<String>()
+
+            var completed = 0
+
+            fun displayResult() {
+
+                if (errors.isNotEmpty()) {
+                    view.text =
+                        "$title\n\n" +
+                        "تحلیل کامل انجام نشد.\n" +
+                        errors.joinToString("\n")
+                    return
+                }
+
+                val analysis =
+                    MultiTimeframeAnalyzer.analyze(
+                        marketData,
+                        currentStyle
+                    )
+
+                if (analysis == null) {
+                    view.text =
+                        "$title\nاطلاعات کافی برای تحلیل دریافت نشد."
+                    return
+                }
+
+                val signalText = when {
+                    !analysis.signalAllowed -> "انتظار"
+                    analysis.direction == TimeframeDirection.BULLISH ->
+                        "خرید"
+                    analysis.direction == TimeframeDirection.BEARISH ->
+                        "فروش"
+                    else -> "انتظار"
+                }
+
+                val details = analysis.timeframeResults.joinToString(
+                    "\n\n"
+                ) { item ->
+
+                    val timeName = when (item.interval) {
+                        "15m" -> "۱۵ دقیقه"
+                        "1h" -> "یک ساعت"
+                        "4h" -> "چهار ساعت"
+                        "1d" -> "روزانه"
+                        "1w" -> "هفتگی"
+                        "1M" -> "ماهانه"
+                        else -> item.interval
                     }
 
-                val timeText = SimpleDateFormat(
-                    "yyyy/MM/dd - HH:mm:ss",
-                    Locale.getDefault()
-                ).format(Date(analysis.analyzedAt))
+                    "$timeName:\n" +
+                    "روند: ${directionName(item.direction)}\n" +
+                    "امتیاز: ${item.score}\n" +
+                    "قیمت: ${formatPrice(item.latestPrice)} USDT\n" +
+                    "RSI: ${String.format(Locale.US, "%.2f", item.rsi)}\n" +
+                    "MACD: ${String.format(Locale.US, "%.6f", item.macd)}"
+                }
+
+                val reasonsText =
+                    analysis.reasons.joinToString("\n") { "• $it" }
+
+                val latestPrice =
+                    marketData["1h"]?.lastOrNull()?.close ?: 0.0
 
                 view.text =
                     "$title\n\n" +
-                    "قیمت آخرین کندل: " +
-                    "${formatPrice(analysis.latestPrice)} USDT\n" +
+                    "قیمت فعلی آخرین کندل یک‌ساعته: " +
+                    "${formatPrice(latestPrice)} USDT\n\n" +
 
-                    "تغییر نسبت به کندل قبلی: " +
-                    String.format(
-                        Locale.US,
-                        "%.2f%%",
-                        change
-                    ) + "\n" +
-
-                    "حجم آخرین کندل: ${formatPrice(latest.volume)}\n" +
-"تعداد کندل‌های دریافت‌شده: ${candles.size}\n" +
-"روند بازار: ${analysis.trend}\n" +
-"نسبت حجم به میانگین: " +
-String.format(
-    Locale.US,
-    "%.2f",
-    analysis.volumeRatio
-) + "\n" +
-"زمان بسته‌شدن کندل: " +
-SimpleDateFormat(
-    "yyyy/MM/dd - HH:mm",
-    Locale.getDefault()
-).format(Date(analysis.candleCloseTime)) + "\n\n" +
-
-                    "------ تحلیل تکنیکال ------\n" +
-                    "RSI: " +
-                    String.format(
-                        Locale.US,
-                        "%.2f",
-                        analysis.rsi
-                    ) + "\n" +
-
-                    "MACD: " +
-                    String.format(
-                        Locale.US,
-                        "%.6f",
-                        analysis.macd
-                    ) + "\n" +
-
-                    "خط سیگنال: " +
-                    String.format(
-                        Locale.US,
-                        "%.6f",
-                        analysis.signalLine
-                    ) + "\n\n" +
-
-                    "------ نتیجه تحلیل ------\n" +
+                    "------ نتیجه تحلیل چندتایم‌فریمی ------\n" +
+                    "سبک معاملاتی: ${styleName(currentStyle)}\n" +
                     "سیگنال: $signalText\n" +
-                    "امتیاز تحلیل: ${result.score}\n" +
-                    "قیمت ورود پیشنهادی: " +
-                    "${formatPrice(result.entryPrice)}\n" +
-                    "حد ضرر: ${formatPrice(result.stopLoss)}\n" +
-                    "حد سود: ${formatPrice(result.takeProfit)}\n\n" +
+                    "امتیاز خرید: ${analysis.buyScore}\n" +
+                    "امتیاز فروش: ${analysis.sellScore}\n" +
+                    "امتیاز نهایی: ${analysis.score} از ۱۰۰\n" +
+                    "توافق تایم‌فریم‌ها: ${analysis.agreement} درصد\n" +
+                    "اجازه صدور سیگنال: " +
+                    if (analysis.signalAllowed) "بله" else "خیر" +
+                    "\n\n" +
 
-                    "دلایل تحلیل:\n$reasonsText\n\n" +
-                    "زمان تحلیل: $timeText\n" +
+                    "------ جزئیات شش تایم‌فریم ------\n" +
+                    details + "\n\n" +
+
+                    "------ دلایل تحلیل ------\n" +
+                    reasonsText + "\n\n" +
+
                     "وضعیت: آزمایشی؛ بدون ارسال سفارش واقعی"
             }
 
-            fetchMarketData("BTCUSDT") { candles, error ->
+            for (interval in intervals) {
 
-                displayAnalysis(
-                    btcView,
-                    "بیت‌کوین (BTC)",
-                    "BTCUSDT",
-                    candles,
-                    error
-                )
-            }
+                fetchMarketData(
+                    symbol,
+                    interval,
+                    100
+                ) { candles, error ->
 
-            fetchMarketData("ETHUSDT") { candles, error ->
+                    if (error != null || candles == null) {
+                        errors.add(
+                            "$interval: ${error ?: "داده دریافت نشد"}"
+                        )
+                    } else {
+                        marketData[interval] = candles
+                    }
 
-                displayAnalysis(
-                    ethView,
-                    "اتریوم (ETH)",
-                    "ETHUSDT",
-                    candles,
-                    error
-                )
+                    completed++
+
+                    if (completed == intervals.size) {
+                        displayResult()
+                    }
+                }
             }
         }
 
-        addActionButton("به‌روزرسانی اطلاعات و تحلیل") {
-            loadMarket()
-        }
+        loadSymbol(
+            btcView,
+            "بیت‌کوین (BTC)",
+            "BTCUSDT"
+        )
 
-        addActionButton("بازگشت به صفحه اصلی") {
-            showHome()
+        loadSymbol(
+            ethView,
+            "اتریوم (ETH)",
+            "ETHUSDT"
+        )
+    }
+
+    addActionButton(
+        "سبک معاملاتی: ${styleName(selectedStyle)} - تغییر سبک"
+    ) {
+        selectedStyle = when (selectedStyle) {
+            TradingStyle.SCALPING ->
+                TradingStyle.DAY_TRADING
+
+            TradingStyle.DAY_TRADING ->
+                TradingStyle.SWING
+
+            TradingStyle.SWING ->
+                TradingStyle.SCALPING
         }
 
         loadMarket()
+    }
+
+    addActionButton("به‌روزرسانی اطلاعات و تحلیل") {
+        loadMarket()
+    }
+
+    addActionButton("بازگشت به صفحه اصلی") {
+        showHome()
+    }
+
+    loadMarket()
+}
     }    private inner class PriceChartView(
         private val values: List<Double>
     ) : View(this@MainActivity) {
