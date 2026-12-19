@@ -23,12 +23,12 @@ object CryptoSignalAnalyzer {
 
         return try {
 
-            // فقط کندل‌هایی که زمان بسته‌شدنشان گذشته است
+            val now = System.currentTimeMillis()
+
             val candles = allCandles.filter {
-                it.closeTime < System.currentTimeMillis()
+                it.closeTime < now
             }
 
-            // حداقل داده موردنیاز
             if (candles.size < 55) return null
 
             if (candles.any {
@@ -45,7 +45,7 @@ object CryptoSignalAnalyzer {
 
             val latestPrice = closePrices.last()
 
-            // محاسبه RSI
+            // RSI
             val rsiValues =
                 TechnicalIndicators.calculateRsi(
                     closePrices,
@@ -55,7 +55,7 @@ object CryptoSignalAnalyzer {
             val latestRsi =
                 rsiValues.lastOrNull() ?: return null
 
-            // محاسبه MACD
+            // MACD
             val macdData =
                 TechnicalIndicators.calculateMacd(
                     closePrices
@@ -67,7 +67,7 @@ object CryptoSignalAnalyzer {
             val latestSignal =
                 macdData.second.lastOrNull() ?: return null
 
-            // میانگین متحرک ساده
+            // میانگین متحرک
             fun sma(
                 values: List<Double>,
                 period: Int
@@ -75,15 +75,12 @@ object CryptoSignalAnalyzer {
 
                 if (values.size < period) return 0.0
 
-                return values
-                    .takeLast(period)
-                    .average()
+                return values.takeLast(period).average()
             }
 
             val sma20 = sma(closePrices, 20)
             val sma50 = sma(closePrices, 50)
 
-            // تشخیص روند
             val bullishTrend =
                 latestPrice > sma20 && sma20 > sma50
 
@@ -112,10 +109,19 @@ object CryptoSignalAnalyzer {
                     0.0
                 }
 
+            // امتیاز حجم از ۱۵
+            val volumeScore = when {
+                volumeRatio >= 1.5 -> 15
+                volumeRatio >= 1.2 -> 12
+                volumeRatio >= 1.0 -> 10
+                volumeRatio >= 0.8 -> 7
+                else -> 0
+            }
+
             val volumeConfirmed =
                 volumeRatio >= 0.8
 
-            // تحلیل اولیه موتور سیگنال
+            // تحلیل موتور اصلی
             val originalResult =
                 SignalEngine.analyze(closePrices)
 
@@ -133,6 +139,10 @@ object CryptoSignalAnalyzer {
                     )
             )
 
+            reasons.add(
+                "امتیاز حجم معاملات: $volumeScore از ۱۵"
+            )
+
             if (volumeConfirmed) {
                 reasons.add("حجم معاملات تأیید اولیه شده است.")
             } else {
@@ -141,13 +151,13 @@ object CryptoSignalAnalyzer {
                 )
             }
 
-            // بررسی هم‌جهتی MACD
             val macdBullish =
                 latestMacd > latestSignal
 
             val macdBearish =
                 latestMacd < latestSignal
 
+            // تعیین سیگنال نهایی
             val finalType = when {
 
                 originalResult.type == SignalType.BUY &&
@@ -166,24 +176,31 @@ object CryptoSignalAnalyzer {
 
                 else -> {
                     reasons.add(
-                        "شرایط تأیید هم‌زمان برای خرید یا فروش کامل نیست."
+                        "شرایط تأیید هم‌زمان برای ورود کامل نیست."
                     )
                     SignalType.HOLD
                 }
             }
 
-            // تعدیل امتیاز بر اساس تأیید روند و حجم
-            val scoreAdjustment = when {
+            // ترکیب امتیاز ۸۵ درصد تحلیل و ۱۵ درصد حجم
+            val combinedScore =
+                (
+                    originalResult.score * 0.85 +
+                        volumeScore
+                    ).toInt().coerceIn(0, 100)
 
-                finalType == SignalType.BUY ||
-                    finalType == SignalType.SELL -> 10
-
-                else -> -10
+            // محدودکردن امتیاز فرصت‌های تأییدنشده
+            val finalScore = if (
+                finalType == SignalType.HOLD
+            ) {
+                minOf(combinedScore, 64)
+            } else {
+                combinedScore
             }
 
-            val finalScore =
-                (originalResult.score + scoreAdjustment)
-                    .coerceIn(0, 100)
+            reasons.add(
+                "امتیاز نهایی تحلیل: $finalScore از ۱۰۰"
+            )
 
             val finalResult = originalResult.copy(
                 type = finalType,
