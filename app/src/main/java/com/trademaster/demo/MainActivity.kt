@@ -930,8 +930,20 @@ private fun fetchMarketData(
                         change
                     ) + "\n" +
 
-                    "حجم: ${formatPrice(latest.volume)}\n" +
-                    "تعداد کندل: ${candles.size}\n\n" +
+                    "حجم آخرین کندل: ${formatPrice(latest.volume)}\n" +
+"تعداد کندل‌های دریافت‌شده: ${candles.size}\n" +
+"روند بازار: ${analysis.trend}\n" +
+"نسبت حجم به میانگین: " +
+String.format(
+    Locale.US,
+    "%.2f",
+    analysis.volumeRatio
+) + "\n" +
+"زمان بسته‌شدن کندل: " +
+SimpleDateFormat(
+    "yyyy/MM/dd - HH:mm",
+    Locale.getDefault()
+).format(Date(analysis.candleCloseTime)) + "\n\n" +
 
                     "------ تحلیل تکنیکال ------\n" +
                     "RSI: " +
