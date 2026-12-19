@@ -56,7 +56,7 @@ object MultiTimeframeAnalyzer {
             )
             TradingStyle.SWING -> mapOf(
                 "15m" to 5, "1h" to 10, "4h" to 20,
-                "1d" to 25, "1w" to 25, "1M" to 20
+                "1d" to 25, "1w" to 25, "1M" to 15
             )
         }
     }
