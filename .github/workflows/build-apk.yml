@@ -178,6 +178,24 @@ jobs:
 
           echo "Internet permission configured."
 
+      - name: Copy TradeMaster app icon
+        run: |
+          set -e
+
+          SOURCE_ICON="$GITHUB_WORKSPACE/app/src/main/res/drawable-nodpi/trademaster_icon.png"
+          TARGET_DIR="$PROJECT_DIR/app/src/main/res/drawable-nodpi"
+
+          if [ ! -f "$SOURCE_ICON" ]; then
+            echo "ERROR: TradeMaster icon not found: $SOURCE_ICON"
+            exit 1
+          fi
+
+          mkdir -p "$TARGET_DIR"
+          cp -f "$SOURCE_ICON" "$TARGET_DIR/trademaster_icon.png"
+
+          echo "TradeMaster icon copied successfully."
+          ls -lh "$TARGET_DIR/trademaster_icon.png"
+
       - name: Configure version and stable signing
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
