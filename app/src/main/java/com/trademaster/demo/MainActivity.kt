@@ -41,7 +41,7 @@ data class MarketCandle(
 
 class MainActivity : Activity() {
 
-    private val appVersion = "1.8"
+    private val appVersion = "1.9"
 
     private val prefsName = "trademaster_history"
     private val historyKey = "signals"
@@ -49,6 +49,7 @@ class MainActivity : Activity() {
     private lateinit var content: LinearLayout
 
     private val mainHandler = Handler(Looper.getMainLooper())
+    private var opportunityScanId = 0
 
     private val prices = listOf(
         42000.0, 42150.0, 41980.0, 42300.0,
@@ -209,6 +210,10 @@ class MainActivity : Activity() {
 
         addActionButton("بازار رمزارزها") {
             showCryptoMarket()
+        }
+
+        addActionButton("فرصت‌های معاملاتی") {
+            showOpportunities()
         }
 
         addActionButton("تحلیل و دریافت سیگنال") {
@@ -809,7 +814,133 @@ class MainActivity : Activity() {
         }.start()
     }
 
-    // تحلیل بازار با انتخاب یک نماد - نسخه ۱٫۸
+    // اسکن ترتیبی رمزارزها برای رتبه‌بندی فرصت‌های احتمالی - نسخه ۱٫۹
+    private fun showOpportunities() {
+        setupScreen("فرصت‌های معاملاتی")
+        opportunityScanId++
+        val thisScan = opportunityScanId
+
+        addWarning(
+            "برنامه رمزارزهای منتخب را در شش تایم‌فریم بررسی می‌کند. " +
+                "نتایج صرفاً فرصت‌های احتمالی و آموزشی هستند؛ " +
+                "هیچ سفارش واقعی ثبت نمی‌شود."
+        )
+
+        val statusView = TextView(this).apply {
+            text = "آماده‌سازی اسکن بازار..."
+            textSize = 15f
+            setTextColor(Color.rgb(25, 45, 70))
+            setPadding(16.dp(), 18.dp(), 16.dp(), 18.dp())
+            setBackgroundColor(Color.WHITE)
+        }
+        content.addView(statusView)
+
+        val symbols = listOf(
+            "بیت‌کوین (BTC)" to "BTCUSDT",
+            "اتریوم (ETH)" to "ETHUSDT",
+            "بایننس‌کوین (BNB)" to "BNBUSDT",
+            "سولانا (SOL)" to "SOLUSDT",
+            "ریپل (XRP)" to "XRPUSDT",
+            "کاردانو (ADA)" to "ADAUSDT",
+            "دوج‌کوین (DOGE)" to "DOGEUSDT"
+        )
+        val intervals = listOf("15m", "1h", "4h", "1d", "1w", "1M")
+        val candidates = mutableListOf<Triple<Boolean, Int, String>>()
+        val skipped = mutableListOf<String>()
+
+        fun finishScan() {
+            if (thisScan != opportunityScanId) return
+            val heading = "نتیجه اسکن ${symbols.size} رمزارز | سبک: معاملات روزانه\n\n"
+            val body = if (candidates.isEmpty()) {
+                "در این اسکن فرصت تأییدشده‌ای پیدا نشد.\n" +
+                    "موارد بررسی‌نشده: ${skipped.size}\n" +
+                    "می‌توانید بعداً دوباره اسکن کنید."
+            } else {
+                candidates
+                    .sortedWith(compareByDescending<Triple<Boolean, Int, String>> { it.first }.thenByDescending { it.second })
+                    .map { it.third }
+                    .joinToString("\n\n────────────────────\n\n")
+            }
+            statusView.text = heading + body +
+                if (skipped.isNotEmpty()) "\n\nداده ناکافی/خطا برای: ${skipped.joinToString("، ")}" else ""
+        }
+
+        fun scanSymbol(symbolIndex: Int) {
+            if (thisScan != opportunityScanId) return
+            if (symbolIndex >= symbols.size) {
+                finishScan()
+                return
+            }
+
+            val (displayName, symbol) = symbols[symbolIndex]
+            val marketData = mutableMapOf<String, List<MarketCandle>>()
+
+            fun fetchInterval(intervalIndex: Int) {
+                if (thisScan != opportunityScanId) return
+                if (intervalIndex >= intervals.size) {
+                    val analysis = MultiTimeframeAnalyzer.analyze(
+                        marketData,
+                        TradingStyle.DAY_TRADING
+                    )
+                    if (analysis == null) {
+                        skipped.add(displayName)
+                    } else {
+                        val signal = when {
+                            !analysis.signalAllowed -> "انتظار؛ شرایط ورود کامل نیست"
+                            analysis.direction == TimeframeDirection.BULLISH -> "بررسی فرصت خرید"
+                            analysis.direction == TimeframeDirection.BEARISH -> "بررسی فرصت فروش"
+                            else -> "انتظار"
+                        }
+                        val entryReference = marketData["1h"]?.lastOrNull()?.close ?: 0.0
+                        val reasons = analysis.reasons.take(3).joinToString("؛ ")
+                            .ifBlank { "تأیید کافی در دلایل تحلیل ثبت نشده است." }
+                        candidates.add(
+                            Triple(
+                                analysis.signalAllowed,
+                                analysis.score,
+                                "$displayName\n" +
+                                "وضعیت: $signal\n" +
+                                "امتیاز تحلیل: ${analysis.score} از ۱۰۰ | " +
+                                "توافق تایم‌فریم‌ها: ${analysis.agreement}٪\n" +
+                                "امتیاز خرید: ${analysis.buyScore} | امتیاز فروش: ${analysis.sellScore}\n" +
+                                "قیمت مرجع آخرین کندل یک‌ساعته: ${formatPrice(entryReference)} USDT\n" +
+                                "دلایل: $reasons"
+                            )
+                        )
+                    }
+                    statusView.text = "اسکن در حال انجام است... ${symbolIndex + 1} از ${symbols.size} رمزارز بررسی شد."
+                    scanSymbol(symbolIndex + 1)
+                    return
+                }
+
+                val interval = intervals[intervalIndex]
+                fetchMarketData(symbol, interval, 100) { candles, error ->
+                    if (thisScan != opportunityScanId) return@fetchMarketData
+                    if (error == null && candles != null) {
+                        marketData[interval] = candles
+                    }
+                    if (error != null || candles == null) {
+                        // Analyzer requires all six timeframes; skip incomplete assets.
+                        skipped.add(displayName)
+                        statusView.text = "در حال بررسی $displayName؛ دریافت $interval ناموفق بود."
+                        scanSymbol(symbolIndex + 1)
+                    } else {
+                        fetchInterval(intervalIndex + 1)
+                    }
+                }
+            }
+
+            statusView.text = "در حال بررسی $displayName (${symbolIndex + 1} از ${symbols.size})..."
+            fetchInterval(0)
+        }
+
+        addActionButton("شروع اسکن مجدد") { showOpportunities() }
+        addActionButton("بازگشت به بازار رمزارزها") { showCryptoMarket() }
+        addActionButton("بازگشت به صفحه اصلی") { showHome() }
+        scanSymbol(0)
+    }
+
+    // تحلیل بازار با انتخاب یک نماد - نسخه ۱٫۹
     private fun showCryptoMarket() {
         setupScreen("بازار رمزارزها")
 
@@ -983,6 +1114,10 @@ class MainActivity : Activity() {
                     if (completed == intervals.size) displayResult()
                 }
             }
+        }
+
+        addActionButton("یافتن فرصت‌های معاملاتی") {
+            showOpportunities()
         }
 
         addActionButton("انتخاب نماد رمزارز") {
