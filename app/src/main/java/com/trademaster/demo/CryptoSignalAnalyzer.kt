@@ -40,31 +40,26 @@ object CryptoSignalAnalyzer {
                 return null
             }
 
-            val closePrices = candles.map { it.close }
+            val prices = candles.map { it.close }
             val volumes = candles.map { it.volume }
 
-            val latestPrice = closePrices.last()
+            val latestPrice = prices.last()
 
             // RSI
             val rsiValues =
-                TechnicalIndicators.calculateRsi(
-                    closePrices,
-                    14
-                )
+                TechnicalIndicators.calculateRsi(prices, 14)
 
-            val latestRsi =
+            val rsi =
                 rsiValues.lastOrNull() ?: return null
 
             // MACD
             val macdData =
-                TechnicalIndicators.calculateMacd(
-                    closePrices
-                )
+                TechnicalIndicators.calculateMacd(prices)
 
-            val latestMacd =
+            val macd =
                 macdData.first.lastOrNull() ?: return null
 
-            val latestSignal =
+            val signal =
                 macdData.second.lastOrNull() ?: return null
 
             // میانگین متحرک
@@ -72,14 +67,11 @@ object CryptoSignalAnalyzer {
                 values: List<Double>,
                 period: Int
             ): Double {
-
-                if (values.size < period) return 0.0
-
                 return values.takeLast(period).average()
             }
 
-            val sma20 = sma(closePrices, 20)
-            val sma50 = sma(closePrices, 50)
+            val sma20 = sma(prices, 20)
+            val sma50 = sma(prices, 50)
 
             val bullishTrend =
                 latestPrice > sma20 && sma20 > sma50
@@ -87,11 +79,20 @@ object CryptoSignalAnalyzer {
             val bearishTrend =
                 latestPrice < sma20 && sma20 < sma50
 
-            val trendText = when {
+            val trend = when {
                 bullishTrend -> "صعودی"
                 bearishTrend -> "نزولی"
                 else -> "خنثی یا نامشخص"
             }
+
+            // قدرت حرکت قیمت
+            val previousPrice = prices[prices.size - 6]
+
+            val bullishMomentum =
+                latestPrice > previousPrice
+
+            val bearishMomentum =
+                latestPrice < previousPrice
 
             // بررسی حجم معاملات
             val previousVolumes =
@@ -109,7 +110,6 @@ object CryptoSignalAnalyzer {
                     0.0
                 }
 
-            // امتیاز حجم از ۱۵
             val volumeScore = when {
                 volumeRatio >= 1.5 -> 15
                 volumeRatio >= 1.2 -> 12
@@ -121,14 +121,126 @@ object CryptoSignalAnalyzer {
             val volumeConfirmed =
                 volumeRatio >= 0.8
 
-            // تحلیل موتور اصلی
-            val originalResult =
-                SignalEngine.analyze(closePrices)
+            // امتیازدهی تکنیکال
+            var buyScore = 0
+            var sellScore = 0
 
-            val reasons =
-                originalResult.reasons.toMutableList()
+            val buyReasons = mutableListOf<String>()
+            val sellReasons = mutableListOf<String>()
 
-            reasons.add("روند بازار: $trendText")
+            // روند - 25 امتیاز
+            if (latestPrice > sma50) {
+                buyScore += 15
+                buyReasons.add("قیمت بالاتر از میانگین ۵۰ دوره‌ای است.")
+            }
+
+            if (sma20 > sma50) {
+                buyScore += 10
+                buyReasons.add("میانگین ۲۰ بالاتر از میانگین ۵۰ است.")
+            }
+
+            if (latestPrice < sma50) {
+                sellScore += 15
+                sellReasons.add("قیمت پایین‌تر از میانگین ۵۰ دوره‌ای است.")
+            }
+
+            if (sma20 < sma50) {
+                sellScore += 10
+                sellReasons.add("میانگین ۲۰ پایین‌تر از میانگین ۵۰ است.")
+            }
+
+            // RSI - 20 امتیاز
+            when {
+                rsi in 50.0..65.0 -> {
+                    buyScore += 20
+                    buyReasons.add("RSI از قدرت خریداران حمایت می‌کند.")
+                }
+
+                rsi in 35.0..50.0 -> {
+                    sellScore += 20
+                    sellReasons.add("RSI از قدرت فروشندگان حمایت می‌کند.")
+                }
+
+                rsi > 70.0 -> {
+                    sellReasons.add("RSI در محدوده اشباع خرید است.")
+                }
+
+                rsi < 30.0 -> {
+                    buyReasons.add("RSI در محدوده اشباع فروش است.")
+                }
+            }
+
+            // MACD - 20 امتیاز
+            if (macd > signal) {
+                buyScore += 20
+                buyReasons.add("MACD بالاتر از خط سیگنال است.")
+            } else if (macd < signal) {
+                sellScore += 20
+                sellReasons.add("MACD پایین‌تر از خط سیگنال است.")
+            }
+
+            // قدرت حرکت قیمت - 10 امتیاز
+            if (bullishMomentum) {
+                buyScore += 10
+                buyReasons.add("حرکت قیمت در پنج دوره اخیر مثبت است.")
+            }
+
+            if (bearishMomentum) {
+                sellScore += 10
+                sellReasons.add("حرکت قیمت در پنج دوره اخیر منفی است.")
+            }
+
+            // امتیاز نهایی از ۱۰۰
+            val buyTotal =
+                (buyScore + volumeScore)
+                    .coerceIn(0, 100)
+
+            val sellTotal =
+                (sellScore + volumeScore)
+                    .coerceIn(0, 100)
+
+            // تعیین سیگنال فقط پس از محاسبه امتیاز
+            val finalType = when {
+
+                bullishTrend &&
+                    macd > signal &&
+                    bullishMomentum &&
+                    volumeConfirmed &&
+                    buyTotal >= 65 &&
+                    buyTotal > sellTotal -> {
+                    SignalType.BUY
+                }
+
+                bearishTrend &&
+                    macd < signal &&
+                    bearishMomentum &&
+                    volumeConfirmed &&
+                    sellTotal >= 65 &&
+                    sellTotal > buyTotal -> {
+                    SignalType.SELL
+                }
+
+                else -> SignalType.HOLD
+            }
+
+            val finalScore = when (finalType) {
+                SignalType.BUY -> buyTotal
+                SignalType.SELL -> sellTotal
+                SignalType.HOLD -> minOf(
+                    maxOf(buyTotal, sellTotal),
+                    64
+                )
+            }
+
+            val reasons = when (finalType) {
+                SignalType.BUY -> buyReasons.toMutableList()
+                SignalType.SELL -> sellReasons.toMutableList()
+                SignalType.HOLD -> mutableListOf(
+                    "شرایط ورود هنوز تأیید کافی ندارد."
+                )
+            }
+
+            reasons.add("روند بازار: $trend")
 
             reasons.add(
                 "نسبت حجم معاملات به میانگین: " +
@@ -140,71 +252,59 @@ object CryptoSignalAnalyzer {
             )
 
             reasons.add(
-                "امتیاز حجم معاملات: $volumeScore از ۱۵"
+                "امتیاز حجم: $volumeScore از ۱۵"
             )
-
-            if (volumeConfirmed) {
-                reasons.add("حجم معاملات تأیید اولیه شده است.")
-            } else {
-                reasons.add(
-                    "حجم معاملات برای تأیید سیگنال کافی نیست."
-                )
-            }
-
-            val macdBullish =
-                latestMacd > latestSignal
-
-            val macdBearish =
-                latestMacd < latestSignal
-
-            // تعیین سیگنال نهایی
-            val finalType = when {
-
-                originalResult.type == SignalType.BUY &&
-                    bullishTrend &&
-                    macdBullish &&
-                    volumeConfirmed -> {
-                    SignalType.BUY
-                }
-
-                originalResult.type == SignalType.SELL &&
-                    bearishTrend &&
-                    macdBearish &&
-                    volumeConfirmed -> {
-                    SignalType.SELL
-                }
-
-                else -> {
-                    reasons.add(
-                        "شرایط تأیید هم‌زمان برای ورود کامل نیست."
-                    )
-                    SignalType.HOLD
-                }
-            }
-
-            // ترکیب امتیاز ۸۵ درصد تحلیل و ۱۵ درصد حجم
-            val combinedScore =
-                (
-                    originalResult.score * 0.85 +
-                        volumeScore
-                    ).toInt().coerceIn(0, 100)
-
-            // محدودکردن امتیاز فرصت‌های تأییدنشده
-            val finalScore = if (
-                finalType == SignalType.HOLD
-            ) {
-                minOf(combinedScore, 64)
-            } else {
-                combinedScore
-            }
 
             reasons.add(
-                "امتیاز نهایی تحلیل: $finalScore از ۱۰۰"
+                "امتیاز نهایی: $finalScore از ۱۰۰"
             )
 
-            val finalResult = originalResult.copy(
+            reasons.add(
+                when {
+                    finalScore >= 80 ->
+                        "رتبه فرصت: قوی"
+
+                    finalScore >= 65 ->
+                        "رتبه فرصت: قابل بررسی"
+
+                    finalScore >= 40 ->
+                        "رتبه فرصت: ضعیف"
+
+                    else ->
+                        "رتبه فرصت: عدم ورود"
+                }
+            )
+
+            val stopLoss: Double?
+            val takeProfit: Double?
+
+            when (finalType) {
+
+                SignalType.BUY -> {
+                    stopLoss = latestPrice * 0.985
+                    takeProfit = latestPrice * 1.03
+                }
+
+                SignalType.SELL -> {
+                    stopLoss = latestPrice * 1.015
+                    takeProfit = latestPrice * 0.97
+                }
+
+                SignalType.HOLD -> {
+                    stopLoss = null
+                    takeProfit = null
+                }
+            }
+
+            val result = SignalResult(
                 type = finalType,
                 score = finalScore,
+                entryPrice = latestPrice,
+                stopLoss = stopLoss,
+                takeProfit = takeProfit,
+                rsi = rsi,
+                macd = macd,
+                signalLine = signal,
                 reasons = reasons
             )
 
@@ -212,11 +312,11 @@ object CryptoSignalAnalyzer {
                 symbol = symbol,
                 analyzedAt = System.currentTimeMillis(),
                 latestPrice = latestPrice,
-                rsi = latestRsi,
-                macd = latestMacd,
-                signalLine = latestSignal,
-                result = finalResult,
-                trend = trendText,
+                rsi = rsi,
+                macd = macd,
+                signalLine = signal,
+                result = result,
+                trend = trend,
                 volumeRatio = volumeRatio,
                 candleCloseTime = candles.last().closeTime
             )
