@@ -1,0 +1,294 @@
+
+package com.trademaster.demo
+
+enum class TradingStyle {
+    SCALPING,
+    DAY_TRADING,
+    SWING
+}
+
+enum class TimeframeDirection {
+    BULLISH,
+    BEARISH,
+    NEUTRAL
+}
+
+data class TimeframeResult(
+    val interval: String,
+    val direction: TimeframeDirection,
+    val score: Int,
+    val latestPrice: Double,
+    val sma20: Double,
+    val sma50: Double,
+    val rsi: Double,
+    val macd: Double,
+    val signalLine: Double,
+    val candleCloseTime: Long
+)
+
+data class MultiTimeframeResult(
+    val style: TradingStyle,
+    val direction: TimeframeDirection,
+    val score: Int,
+    val agreement: Int,
+    val buyScore: Int,
+    val sellScore: Int,
+    val signalAllowed: Boolean,
+    val timeframeResults: List<TimeframeResult>,
+    val reasons: List<String>
+)
+
+object MultiTimeframeAnalyzer {
+
+    private val intervals = listOf(
+        "15m",
+        "1h",
+        "4h",
+        "1d",
+        "1w",
+        "1M"
+    )
+
+    private fun weights(style: TradingStyle): Map<String, Int> {
+        return when (style) {
+            TradingStyle.SCALPING -> mapOf(
+                "15m" to 35,
+                "1h" to 25,
+                "4h" to 20,
+                "1d" to 10,
+                "1w" to 5,
+                "1M" to 5
+            )
+
+            TradingStyle.DAY_TRADING -> mapOf(
+                "15m" to 10,
+                "1h" to 25,
+                "4h" to 25,
+                "1d" to 20,
+                "1w" to 10,
+                "1M" to 5
+            )
+
+            TradingStyle.SWING -> mapOf(
+                "15m" to 5,
+                "1h" to 10,
+                "4h" to 20,
+                "1d" to 25,
+                "1w" to 25,
+                "1M" to 10
+            )
+        }
+    }
+
+    fun analyze(
+        marketData: Map<String, List<MarketCandle>>,
+        style: TradingStyle
+    ): MultiTimeframeResult? {
+
+        return try {
+
+            val results = mutableListOf<TimeframeResult>()
+
+            for (interval in intervals) {
+
+                val allCandles =
+                    marketData[interval] ?: return null
+
+                val now = System.currentTimeMillis()
+
+                val candles = allCandles
+                    .filter { it.closeTime < now }
+                    .sortedBy { it.openTime }
+
+                if (candles.size < 55) return null
+
+                if (candles.any {
+                    !it.close.isFinite() ||
+                    it.close <= 0.0 ||
+                    !it.volume.isFinite() ||
+                    it.volume < 0.0
+                }) return null
+
+                val prices = candles.map { it.close }
+
+                val rsiValues =
+                    TechnicalIndicators.calculateRsi(prices, 14)
+
+                val macdData =
+                    TechnicalIndicators.calculateMacd(prices)
+
+                val sma20 =
+                    prices.takeLast(20).average()
+
+                val sma50 =
+                    prices.takeLast(50).average()
+
+                val latestPrice = prices.last()
+
+                val rsi = rsiValues.lastOrNull() ?: return null
+                val macd = macdData.first.lastOrNull() ?: return null
+                val signalLine = macdData.second.lastOrNull() ?: return null
+
+                val bullish =
+                    latestPrice > sma20 &&
+                    sma20 > sma50 &&
+                    macd > signalLine &&
+                    rsi > 50.0
+
+                val bearish =
+                    latestPrice < sma20 &&
+                    sma20 < sma50 &&
+                    macd < signalLine &&
+                    rsi < 50.0
+
+                val direction = when {
+                    bullish -> TimeframeDirection.BULLISH
+                    bearish -> TimeframeDirection.BEARISH
+                    else -> TimeframeDirection.NEUTRAL
+                }
+
+                val score = when (direction) {
+                    TimeframeDirection.BULLISH ->
+                        (
+                            50 +
+                            if (rsi > 55) 15 else 5 +
+                            if (macd > signalLine) 20 else 0 +
+                            if (latestPrice > sma20) 15 else 0
+                        ).coerceIn(0, 100)
+
+                    TimeframeDirection.BEARISH ->
+                        (
+                            50 +
+                            if (rsi < 45) 15 else 5 +
+                            if (macd < signalLine) 20 else 0 +
+                            if (latestPrice < sma20) 15 else 0
+                        ).coerceIn(0, 100)
+
+                    TimeframeDirection.NEUTRAL -> 50
+                }
+
+                results.add(
+                    TimeframeResult(
+                        interval = interval,
+                        direction = direction,
+                        score = score,
+                        latestPrice = latestPrice,
+                        sma20 = sma20,
+                        sma50 = sma50,
+                        rsi = rsi,
+                        macd = macd,
+                        signalLine = signalLine,
+                        candleCloseTime = candles.last().closeTime
+                    )
+                )
+            }
+
+            val weightMap = weights(style)
+
+            var buyScore = 0.0
+            var sellScore = 0.0
+
+            for (result in results) {
+
+                val weight =
+                    weightMap[result.interval] ?: 0
+
+                when (result.direction) {
+
+                    TimeframeDirection.BULLISH ->
+                        buyScore += weight * result.score / 100.0
+
+                    TimeframeDirection.BEARISH ->
+                        sellScore += weight * result.score / 100.0
+
+                    TimeframeDirection.NEUTRAL -> Unit
+                }
+            }
+
+            val finalBuy = buyScore.toInt().coerceIn(0, 100)
+            val finalSell = sellScore.toInt().coerceIn(0, 100)
+
+            val bullishCount =
+                results.count {
+                    it.direction == TimeframeDirection.BULLISH
+                }
+
+            val bearishCount =
+                results.count {
+                    it.direction == TimeframeDirection.BEARISH
+                }
+
+            val agreement = maxOf(
+                bullishCount,
+                bearishCount
+            ) * 100 / 6
+
+            val direction = when {
+                finalBuy >= 65 && finalBuy > finalSell ->
+                    TimeframeDirection.BULLISH
+
+                finalSell >= 65 && finalSell > finalBuy ->
+                    TimeframeDirection.BEARISH
+
+                else -> TimeframeDirection.NEUTRAL
+            }
+
+            val dominantCount = when (direction) {
+                TimeframeDirection.BULLISH -> bullishCount
+                TimeframeDirection.BEARISH -> bearishCount
+                TimeframeDirection.NEUTRAL -> 0
+            }
+
+            val signalAllowed =
+                direction != TimeframeDirection.NEUTRAL &&
+                dominantCount >= 4 &&
+                agreement >= 66
+
+            val finalScore = when (direction) {
+                TimeframeDirection.BULLISH -> finalBuy
+                TimeframeDirection.BEARISH -> finalSell
+                TimeframeDirection.NEUTRAL ->
+                    maxOf(finalBuy, finalSell)
+            }
+
+            val reasons = mutableListOf<String>()
+
+            reasons.add(
+                "سبک معاملاتی: ${style.name}"
+            )
+
+            reasons.add(
+                "توافق تایم‌فریم‌ها: $agreement درصد"
+            )
+
+            reasons.add(
+                "تایم‌فریم‌های صعودی: $bullishCount از ۶"
+            )
+
+            reasons.add(
+                "تایم‌فریم‌های نزولی: $bearishCount از ۶"
+            )
+
+            if (!signalAllowed) {
+                reasons.add(
+                    "هم‌جهتی کافی وجود ندارد؛ فعلاً ورود تأیید نمی‌شود."
+                )
+            }
+
+            MultiTimeframeResult(
+                style = style,
+                direction = direction,
+                score = finalScore,
+                agreement = agreement,
+                buyScore = finalBuy,
+                sellScore = finalSell,
+                signalAllowed = signalAllowed,
+                timeframeResults = results,
+                reasons = reasons
+            )
+
+        } catch (e: Exception) {
+            null
+        }
+    }
+}
