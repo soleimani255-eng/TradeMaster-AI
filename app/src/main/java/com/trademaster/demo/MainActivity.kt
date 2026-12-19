@@ -684,19 +684,33 @@ class MainActivity : Activity() {
             showHome()
         }
     }    // دریافت کندل‌های واقعی بازار از Binance
-    private fun fetchMarketData(
-        symbol: String,
-        callback: (List<MarketCandle>?, String?) -> Unit
-    ) {
+    
+private fun fetchMarketData(
+    symbol: String,
+    callback: (List<MarketCandle>?, String?) -> Unit
+) {
 
-        Thread {
+    Thread {
+
+        val servers = listOf(
+            "https://data-api.binance.vision",
+            "https://api-gcp.binance.com",
+            "https://api1.binance.com",
+            "https://api2.binance.com",
+            "https://api3.binance.com"
+        )
+
+        var result: List<MarketCandle>? = null
+        var lastError = "اتصال به سرورهای بازار ناموفق بود."
+
+        for (server in servers) {
 
             var connection: HttpURLConnection? = null
 
             try {
 
                 val requestUrl =
-                    "https://data-api.binance.vision/api/v3/klines" +
+                    "$server/api/v3/klines" +
                         "?symbol=$symbol&interval=1h&limit=100"
 
                 connection =
@@ -705,18 +719,41 @@ class MainActivity : Activity() {
                 connection.requestMethod = "GET"
                 connection.connectTimeout = 15000
                 connection.readTimeout = 15000
+                connection.instanceFollowRedirects = true
 
                 connection.setRequestProperty(
                     "Accept",
                     "application/json"
                 )
 
+                connection.setRequestProperty(
+                    "User-Agent",
+                    "TradeMaster-AI/1.3 Android"
+                )
+
+                connection.setRequestProperty(
+                    "Cache-Control",
+                    "no-cache"
+                )
+
                 val responseCode = connection.responseCode
 
-                if (responseCode != 200) {
-                    throw Exception(
-                        "خطای دریافت اطلاعات: HTTP $responseCode"
-                    )
+                if (responseCode != HttpURLConnection.HTTP_OK) {
+
+                    val errorBody =
+                        connection.errorStream
+                            ?.bufferedReader()
+                            ?.use { it.readText() }
+                            ?: ""
+
+                    lastError =
+                        "HTTP $responseCode از سرور $server"
+
+                    if (errorBody.isNotBlank()) {
+                        lastError += " : $errorBody"
+                    }
+
+                    continue
                 }
 
                 val response = connection.inputStream
@@ -744,26 +781,34 @@ class MainActivity : Activity() {
                     )
                 }
 
-                mainHandler.post {
-                    callback(candles, null)
+                if (candles.isNotEmpty()) {
+                    result = candles
+                    break
                 }
+
+                lastError = "اطلاعات دریافتی از سرور خالی است."
 
             } catch (e: Exception) {
 
-                mainHandler.post {
-                    callback(
-                        null,
-                        e.message ?: "خطای نامشخص"
-                    )
-                }
+                lastError =
+                    e.message ?: "خطای نامشخص در دریافت اطلاعات"
 
             } finally {
+
                 connection?.disconnect()
+
             }
+        }
 
-        }.start()
-    }
+        mainHandler.post {
+            callback(
+                result,
+                if (result == null) lastError else null
+            )
+        }
 
+    }.start()
+}
     private fun showCryptoMarket() {
 
         setupScreen("بازار رمزارزها")
