@@ -886,13 +886,11 @@ private fun fetchMarketData(
                         0.0
                     }
 
-                val closePrices = candles.map { it.close }
-
                 val analysis =
-                    CryptoSignalAnalyzer.analyze(
-                        symbol,
-                        closePrices
-                    )
+    CryptoSignalAnalyzer.analyze(
+        symbol,
+        candles
+    )
 
                 if (analysis == null) {
                     view.text =
