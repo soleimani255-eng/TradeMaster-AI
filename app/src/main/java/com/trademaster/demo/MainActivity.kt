@@ -1202,8 +1202,8 @@ private fun showCryptoMarket() {
                     "امتیاز نهایی: ${analysis.score} از ۱۰۰\n" +
                     "توافق تایم‌فریم‌ها: ${analysis.agreement} درصد\n" +
                     "اجازه صدور سیگنال: " +
-                    if (analysis.signalAllowed) "بله" else "خیر" +
-                    "\n\n" +
+(if (analysis.signalAllowed) "بله" else "خیر") +
+"\n\n" +
 
                     "------ جزئیات شش تایم‌فریم ------\n" +
                     details + "\n\n" +
