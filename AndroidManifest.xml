@@ -1,30 +1,62 @@
 
-<?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+      - name: Configure Android Manifest
+        run: |
+          set -e
 
-    <uses-permission android:name="android.permission.INTERNET" />
+          SOURCE_MANIFEST="$GITHUB_WORKSPACE/AndroidManifest.xml"
+          TARGET_MANIFEST="$PROJECT_DIR/app/src/main/AndroidManifest.xml"
 
-    <application
-        android:theme="@style/AppTheme"
-        android:label="TradeMaster AI"
-        android:icon="@drawable/trademaster_icon"
-        android:usesCleartextTraffic="false">
+          mkdir -p "$(dirname "$TARGET_MANIFEST")"
 
-        <activity
-            android:name=".MainActivity"
-            android:exported="false" />
+          if [ -f "$SOURCE_MANIFEST" ]; then
+            cp -f "$SOURCE_MANIFEST" "$TARGET_MANIFEST"
+          fi
 
-        <activity
-            android:name=".SplashActivity"
-            android:exported="true">
+          if [ ! -f "$TARGET_MANIFEST" ]; then
+            echo "ERROR: AndroidManifest.xml not found"
+            exit 1
+          fi
 
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
+          echo "===== FIXING ANDROID MANIFEST ====="
 
-        </activity>
+          python3 - "$TARGET_MANIFEST" <<'PY'
+          import sys
+          import re
+          import xml.etree.ElementTree as ET
 
-    </application>
+          path = sys.argv[1]
 
-</manifest>
+          with open(path, "r", encoding="utf-8-sig") as f:
+              content = f.read()
+
+          # Remove all existing XML declarations
+          content = re.sub(
+              r'<\?xml\s+[^?]*\?>',
+              '',
+              content,
+              flags=re.IGNORECASE
+          )
+
+          # Remove leading whitespace
+          content = content.lstrip()
+
+          # Add exactly one XML declaration
+          content = '<?xml version="1.0" encoding="utf-8"?>\n' + content
+
+          with open(path, "w", encoding="utf-8", newline="\n") as f:
+              f.write(content)
+
+          # Validate final XML
+          try:
+              ET.parse(path)
+              print("SUCCESS: Android Manifest XML is valid.")
+          except ET.ParseError as error:
+              print("ERROR: Invalid Android Manifest:")
+              print(error)
+              sys.exit(1)
+          PY
+
+          echo "===== FINAL MANIFEST ====="
+          cat "$TARGET_MANIFEST"
+          echo "===== MANIFEST CONFIGURATION COMPLETE ====="
+                  
