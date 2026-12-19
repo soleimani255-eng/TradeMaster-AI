@@ -66,6 +66,7 @@ jobs:
       - name: Configure Gradle repositories and mirror
         run: |
           set -e
+
           cat > "$RUNNER_TEMP/trademaster-init.gradle" <<'EOF'
           gradle.beforeSettings { settings ->
 
@@ -170,12 +171,26 @@ jobs:
             exit 1
           fi
 
-          if ! grep -q "android.permission.INTERNET" "$TARGET_MANIFEST"; then
-            sed -i '/<application/i\    <uses-permission android:name="android.permission.INTERNET" />' \
-              "$TARGET_MANIFEST"
-          fi
+          echo "===== FINAL ANDROID MANIFEST ====="
+          cat "$TARGET_MANIFEST"
+          echo "===== END ANDROID MANIFEST ====="
 
-          echo "Internet permission configured."
+          python3 - "$TARGET_MANIFEST" <<'PY'
+          import sys
+          import xml.etree.ElementTree as ET
+
+          manifest_path = sys.argv[1]
+
+          try:
+              ET.parse(manifest_path)
+              print("MANIFEST XML IS VALID")
+          except ET.ParseError as error:
+              print("MANIFEST XML ERROR:")
+              print(error)
+              sys.exit(1)
+          PY
+
+          echo "Manifest validation completed successfully."
 
       - name: Copy TradeMaster app icon
         run: |
@@ -222,6 +237,7 @@ jobs:
             "$TARGET_RES/drawable/splash_background.xml"
 
           echo "Splash Screen resources copied successfully."
+
           ls -lh "$TARGET_RES/values/styles.xml"
           ls -lh "$TARGET_RES/drawable/splash_background.xml"
 
@@ -339,6 +355,14 @@ jobs:
 
           echo "APK created successfully:"
           ls -lh "$APK"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: TradeMaster-AI-Signed-${{ github.run_number }}
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+-lh "$APK"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
