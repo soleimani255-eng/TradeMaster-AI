@@ -41,7 +41,7 @@ data class MarketCandle(
 
 class MainActivity : Activity() {
 
-    private val appVersion = "1.9"
+    private val appVersion = "2.0"
 
     private val prefsName = "trademaster_history"
     private val historyKey = "signals"
@@ -50,6 +50,12 @@ class MainActivity : Activity() {
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private var opportunityScanId = 0
+    private var autoMonitorEnabled = false
+    private var autoMonitorStatusView: TextView? = null
+    private val autoMonitorIntervalMs = 5 * 60 * 1000L
+    private val autoMonitorRunnable = Runnable {
+        if (autoMonitorEnabled) showOpportunities(automatic = true)
+    }
 
     private val prices = listOf(
         42000.0, 42150.0, 41980.0, 42300.0,
@@ -69,11 +75,24 @@ class MainActivity : Activity() {
         showHome()
     }
 
+    override fun onPause() {
+        super.onPause()
+        if (autoMonitorEnabled) {
+            autoMonitorEnabled = false
+            mainHandler.removeCallbacks(autoMonitorRunnable)
+            autoMonitorStatusView?.append("\n\nپایش خودکار با خروج از برنامه متوقف شد.")
+        }
+    }
+
     private fun Int.dp(): Int {
         return (this * resources.displayMetrics.density).toInt()
     }
 
     private fun setupScreen(title: String) {
+        // با جابه‌جایی به صفحه‌ای دیگر، پایش دوره‌ای متوقف می‌شود.
+        mainHandler.removeCallbacks(autoMonitorRunnable)
+        autoMonitorEnabled = false
+        autoMonitorStatusView = null
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -814,16 +833,18 @@ class MainActivity : Activity() {
         }.start()
     }
 
-    // اسکن ترتیبی رمزارزها برای رتبه‌بندی فرصت‌های احتمالی - نسخه ۱٫۹
-    private fun showOpportunities() {
+    // اسکن و پایش دوره‌ای رمزارزها - نسخه ۲٫۰
+    private fun showOpportunities(automatic: Boolean = false) {
         setupScreen("فرصت‌های معاملاتی")
+        autoMonitorEnabled = automatic
         opportunityScanId++
         val thisScan = opportunityScanId
 
         addWarning(
             "برنامه رمزارزهای منتخب را در شش تایم‌فریم بررسی می‌کند. " +
-                "نتایج صرفاً فرصت‌های احتمالی و آموزشی هستند؛ " +
-                "هیچ سفارش واقعی ثبت نمی‌شود."
+                "با فعال‌کردن پایش خودکار، اسکن بعدی ۵ دقیقه پس از پایان اسکن جاری آغاز می‌شود. " +
+                "پایش فقط تا زمانی فعال است که برنامه در پیش‌زمینه و همین صفحه باز باشد؛ با خروج از برنامه متوقف می‌شود. " +
+                "این نسخه اعلان پس‌زمینه ارسال نمی‌کند. نتایج فرصت‌های احتمالی هستند و سفارش واقعی ثبت نمی‌شود."
         )
 
         val statusView = TextView(this).apply {
@@ -834,6 +855,7 @@ class MainActivity : Activity() {
             setBackgroundColor(Color.WHITE)
         }
         content.addView(statusView)
+        autoMonitorStatusView = statusView
 
         val symbols = listOf(
             "بیت‌کوین (BTC)" to "BTCUSDT",
@@ -863,6 +885,13 @@ class MainActivity : Activity() {
             }
             statusView.text = heading + body +
                 if (skipped.isNotEmpty()) "\n\nداده ناکافی/خطا برای: ${skipped.joinToString("، ")}" else ""
+
+            if (autoMonitorEnabled) {
+                statusView.text = statusView.text.toString() +
+                    "\n\nپایش خودکار فعال است؛ اسکن بعدی ۵ دقیقه پس از پایان این اسکن انجام می‌شود."
+                mainHandler.removeCallbacks(autoMonitorRunnable)
+                mainHandler.postDelayed(autoMonitorRunnable, autoMonitorIntervalMs)
+            }
         }
 
         fun scanSymbol(symbolIndex: Int) {
@@ -934,13 +963,25 @@ class MainActivity : Activity() {
             fetchInterval(0)
         }
 
-        addActionButton("شروع اسکن مجدد") { showOpportunities() }
+        addActionButton("شروع اسکن مجدد") { showOpportunities(automatic = autoMonitorEnabled) }
+        if (autoMonitorEnabled) {
+            addActionButton("توقف پایش خودکار") {
+                autoMonitorEnabled = false
+                mainHandler.removeCallbacks(autoMonitorRunnable)
+                statusView.text = statusView.text.toString() +
+                    "\n\nپایش خودکار متوقف شد."
+            }
+        } else {
+            addActionButton("شروع پایش خودکار هر ۵ دقیقه") {
+                showOpportunities(automatic = true)
+            }
+        }
         addActionButton("بازگشت به بازار رمزارزها") { showCryptoMarket() }
         addActionButton("بازگشت به صفحه اصلی") { showHome() }
         scanSymbol(0)
     }
 
-    // تحلیل بازار با انتخاب یک نماد - نسخه ۱٫۹
+    // تحلیل بازار با انتخاب یک نماد - نسخه ۲٫۰
     private fun showCryptoMarket() {
         setupScreen("بازار رمزارزها")
 
