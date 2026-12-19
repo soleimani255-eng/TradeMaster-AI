@@ -6,6 +6,7 @@
     <application
         android:theme="@style/AppTheme"
         android:label="TradeMaster AI"
+        android:icon="@drawable/trademaster_icon"
         android:usesCleartextTraffic="false">
 
         <activity
