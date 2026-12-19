@@ -41,7 +41,7 @@ data class MarketCandle(
 
 class MainActivity : Activity() {
 
-    private val appVersion = "1.6"
+    private val appVersion = "1.7"
 
     private val prefsName = "trademaster_history"
     private val historyKey = "signals"
@@ -809,32 +809,34 @@ class MainActivity : Activity() {
         }.start()
     }
 
-    // تحلیل بازار با شش تایم‌فریم
+    // تحلیل بازار با شش تایم‌فریم - نسخه ۱٫۷
     private fun showCryptoMarket() {
         setupScreen("بازار رمزارزها")
 
         addWarning(
-            "تحلیل چندتایم‌فریمی نسخه ۱٫۶: " +
-                "اطلاعات از Binance دریافت می‌شود. " +
+            "تحلیل چندتایم‌فریمی نسخه ۱٫۷: " +
+                "وضعیت هر شش تایم‌فریم، میزان توافق و دلایل تحلیل نمایش داده می‌شود. " +
                 "سیگنال‌ها آزمایشی هستند و سفارش واقعی ثبت نمی‌شود."
         )
 
         var selectedStyle = TradingStyle.DAY_TRADING
 
-        fun styleName(style: TradingStyle): String {
-            return when (style) {
-                TradingStyle.SCALPING -> "اسکالپ"
-                TradingStyle.DAY_TRADING -> "معاملات روزانه"
-                TradingStyle.SWING -> "سوئینگ"
-            }
+        fun styleName(style: TradingStyle): String = when (style) {
+            TradingStyle.SCALPING -> "اسکالپ"
+            TradingStyle.DAY_TRADING -> "معاملات روزانه"
+            TradingStyle.SWING -> "سوئینگ"
         }
 
-        fun directionName(direction: TimeframeDirection): String {
-            return when (direction) {
-                TimeframeDirection.BULLISH -> "صعودی"
-                TimeframeDirection.BEARISH -> "نزولی"
-                TimeframeDirection.NEUTRAL -> "خنثی"
-            }
+        fun directionName(direction: TimeframeDirection): String = when (direction) {
+            TimeframeDirection.BULLISH -> "صعودی"
+            TimeframeDirection.BEARISH -> "نزولی"
+            TimeframeDirection.NEUTRAL -> "خنثی"
+        }
+
+        fun directionMark(direction: TimeframeDirection): String = when (direction) {
+            TimeframeDirection.BULLISH -> "▲"
+            TimeframeDirection.BEARISH -> "▼"
+            TimeframeDirection.NEUTRAL -> "●"
         }
 
         fun createMarketView(title: String): TextView {
@@ -865,43 +867,42 @@ class MainActivity : Activity() {
             btcView.text = "بیت‌کوین (BTC)\nدر حال دریافت شش تایم‌فریم..."
             ethView.text = "اتریوم (ETH)\nدر حال دریافت شش تایم‌فریم..."
 
-            fun loadSymbol(
-                view: TextView,
-                title: String,
-                symbol: String
-            ) {
+            fun loadSymbol(view: TextView, title: String, symbol: String) {
                 val marketData = mutableMapOf<String, List<MarketCandle>>()
                 val errors = mutableListOf<String>()
                 var completed = 0
 
                 fun displayResult() {
                     if (errors.isNotEmpty()) {
-                        view.text = "$title\n\nتحلیل کامل انجام نشد.\n" +
+                        view.text = "$title\n\nتحلیل کامل انجام نشد؛ داده همه تایم‌فریم‌ها لازم است.\n" +
                             errors.joinToString("\n")
                         return
                     }
 
-                    val analysis = MultiTimeframeAnalyzer.analyze(
-                        marketData,
-                        currentStyle
-                    )
-
+                    val analysis = MultiTimeframeAnalyzer.analyze(marketData, currentStyle)
                     if (analysis == null) {
-                        view.text =
-                            "$title\nاطلاعات کافی برای تحلیل دریافت نشد."
+                        view.text = "$title\nاطلاعات کافی برای تحلیل دریافت نشد."
                         return
                     }
 
                     val signalText = when {
                         !analysis.signalAllowed -> "انتظار"
-                        analysis.direction == TimeframeDirection.BULLISH -> "خرید"
-                        analysis.direction == TimeframeDirection.BEARISH -> "فروش"
+                        analysis.direction == TimeframeDirection.BULLISH -> "خرید آزمایشی"
+                        analysis.direction == TimeframeDirection.BEARISH -> "فروش آزمایشی"
                         else -> "انتظار"
                     }
 
-                    val details = analysis.timeframeResults.joinToString(
-                        "\n\n"
-                    ) { item ->
+                    val bullishCount = analysis.timeframeResults.count {
+                        it.direction == TimeframeDirection.BULLISH
+                    }
+                    val bearishCount = analysis.timeframeResults.count {
+                        it.direction == TimeframeDirection.BEARISH
+                    }
+                    val neutralCount = analysis.timeframeResults.count {
+                        it.direction == TimeframeDirection.NEUTRAL
+                    }
+
+                    val details = analysis.timeframeResults.joinToString("\n\n") { item ->
                         val timeName = when (item.interval) {
                             "15m" -> "۱۵ دقیقه"
                             "1h" -> "یک ساعت"
@@ -911,56 +912,64 @@ class MainActivity : Activity() {
                             "1M" -> "ماهانه"
                             else -> item.interval
                         }
-
-                        "$timeName:\n" +
-                            "روند: ${directionName(item.direction)}\n" +
-                            "امتیاز: ${item.score}\n" +
+                        "${directionMark(item.direction)} $timeName\n" +
+                            "روند: ${directionName(item.direction)} | امتیاز: ${item.score} از ۱۰۰\n" +
                             "قیمت: ${formatPrice(item.latestPrice)} USDT\n" +
-                            "RSI: ${String.format(Locale.US, "%.2f", item.rsi)}\n" +
+                            "میانگین SMA20: ${formatPrice(item.sma20)} | SMA50: ${formatPrice(item.sma50)}\n" +
+                            "RSI: ${String.format(Locale.US, "%.2f", item.rsi)} | " +
                             "MACD: ${String.format(Locale.US, "%.6f", item.macd)}"
                     }
 
-                    val reasonsText =
+                    val reasonsText = if (analysis.reasons.isEmpty()) {
+                        "دلیل مشخصی برای تأیید جهت بازار ثبت نشده است."
+                    } else {
                         analysis.reasons.joinToString("\n") { "• $it" }
+                    }
 
-                    val latestPrice =
-                        marketData["1h"]?.lastOrNull()?.close ?: 0.0
+                    val latestPrice = marketData["1h"]?.lastOrNull()?.close ?: 0.0
+                    val agreementStatus = when {
+                        analysis.agreement >= 80 -> "قوی"
+                        analysis.agreement >= 60 -> "متوسط"
+                        else -> "ضعیف"
+                    }
+                    val signalPermission = if (analysis.signalAllowed) {
+                        "مجاز طبق شروط تحلیل آزمایشی"
+                    } else {
+                        "غیرمجاز؛ هم‌جهتی یا قدرت روند کافی نیست"
+                    }
 
                     view.text =
                         "$title\n\n" +
-                            "قیمت آخرین کندل یک‌ساعته: " +
-                            "${formatPrice(latestPrice)} USDT\n\n" +
-                            "------ نتیجه تحلیل چندتایم‌فریمی ------\n" +
-                            "سبک معاملاتی: ${styleName(currentStyle)}\n" +
-                            "سیگنال: $signalText\n" +
-                            "امتیاز خرید: ${analysis.buyScore}\n" +
-                            "امتیاز فروش: ${analysis.sellScore}\n" +
-                            "امتیاز نهایی: ${analysis.score} از ۱۰۰\n" +
-                            "توافق تایم‌فریم‌ها: ${analysis.agreement} درصد\n" +
-                            "اجازه صدور سیگنال: " +
-                            (if (analysis.signalAllowed) "بله" else "خیر") +
-                            "\n\n" +
-                            "------ جزئیات شش تایم‌فریم ------\n" +
-                            details + "\n\n" +
-                            "------ دلایل تحلیل ------\n" +
-                            reasonsText + "\n\n" +
-                            "وضعیت: آزمایشی؛ بدون ارسال سفارش واقعی"
+                        "قیمت آخرین کندل یک‌ساعته: ${formatPrice(latestPrice)} USDT\n\n" +
+                        "========== جمع‌بندی نسخه ۱٫۷ ==========\n" +
+                        "سبک معاملاتی: ${styleName(currentStyle)}\n" +
+                        "جهت غالب بازار: ${directionName(analysis.direction)}\n" +
+                        "نتیجه: $signalText\n" +
+                        "امتیاز خرید: ${analysis.buyScore} از ۱۰۰\n" +
+                        "امتیاز فروش: ${analysis.sellScore} از ۱۰۰\n" +
+                        "امتیاز نهایی: ${analysis.score} از ۱۰۰\n" +
+                        "میزان توافق: ${analysis.agreement}٪ ($agreementStatus)\n\n" +
+                        "========== پراکندگی روندها ==========\n" +
+                        "صعودی: $bullishCount از ۶ تایم‌فریم\n" +
+                        "نزولی: $bearishCount از ۶ تایم‌فریم\n" +
+                        "خنثی: $neutralCount از ۶ تایم‌فریم\n\n" +
+                        "اجازه صدور سیگنال: $signalPermission\n\n" +
+                        "========== جزئیات شش تایم‌فریم ==========\n" +
+                        details + "\n\n" +
+                        "========== دلایل تحلیل ==========\n" +
+                        reasonsText + "\n\n" +
+                        "هشدار: این تحلیل آموزشی و آزمایشی است؛ سفارش واقعی ثبت نمی‌شود."
                 }
 
                 for (interval in intervals) {
                     fetchMarketData(symbol, interval, 100) { candles, error ->
                         if (error != null || candles == null) {
-                            errors.add(
-                                "$interval: ${error ?: "داده دریافت نشد"}"
-                            )
+                            errors.add("$interval: ${error ?: "داده دریافت نشد"}")
                         } else {
                             marketData[interval] = candles
                         }
-
                         completed++
-                        if (completed == intervals.size) {
-                            displayResult()
-                        }
+                        if (completed == intervals.size) displayResult()
                     }
                 }
             }
@@ -978,14 +987,8 @@ class MainActivity : Activity() {
             loadMarket()
         }
 
-        addActionButton("به‌روزرسانی اطلاعات و تحلیل") {
-            loadMarket()
-        }
-
-        addActionButton("بازگشت به صفحه اصلی") {
-            showHome()
-        }
-
+        addActionButton("به‌روزرسانی اطلاعات و تحلیل") { loadMarket() }
+        addActionButton("بازگشت به صفحه اصلی") { showHome() }
         loadMarket()
     }
     private inner class PriceChartView(
