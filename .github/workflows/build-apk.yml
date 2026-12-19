@@ -66,7 +66,6 @@ jobs:
       - name: Configure Gradle repositories and mirror
         run: |
           set -e
-
           cat > "$RUNNER_TEMP/trademaster-init.gradle" <<'EOF'
           gradle.beforeSettings { settings ->
 
@@ -195,6 +194,36 @@ jobs:
 
           echo "TradeMaster icon copied successfully."
           ls -lh "$TARGET_DIR/trademaster_icon.png"
+
+      - name: Copy Splash Screen resources
+        run: |
+          set -e
+
+          SOURCE_RES="$GITHUB_WORKSPACE/app/src/main/res"
+          TARGET_RES="$PROJECT_DIR/app/src/main/res"
+
+          if [ ! -f "$SOURCE_RES/values/styles.xml" ]; then
+            echo "ERROR: Splash styles.xml not found"
+            exit 1
+          fi
+
+          if [ ! -f "$SOURCE_RES/drawable/splash_background.xml" ]; then
+            echo "ERROR: splash_background.xml not found"
+            exit 1
+          fi
+
+          mkdir -p "$TARGET_RES/values"
+          mkdir -p "$TARGET_RES/drawable"
+
+          cp -f "$SOURCE_RES/values/styles.xml" \
+            "$TARGET_RES/values/styles.xml"
+
+          cp -f "$SOURCE_RES/drawable/splash_background.xml" \
+            "$TARGET_RES/drawable/splash_background.xml"
+
+          echo "Splash Screen resources copied successfully."
+          ls -lh "$TARGET_RES/values/styles.xml"
+          ls -lh "$TARGET_RES/drawable/splash_background.xml"
 
       - name: Configure version and stable signing
         env:
