@@ -1,0 +1,8 @@
+<resources>
+    <style name="SplashTheme" parent="AppTheme">
+        <item name="android:windowSplashScreenBackground">#09192D</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/trademaster_splash_icon</item>
+        <item name="android:windowSplashScreenAnimationDuration">0</item>
+        <item name="android:postSplashScreenTheme">@style/AppTheme</item>
+    </style>
+</resources>
