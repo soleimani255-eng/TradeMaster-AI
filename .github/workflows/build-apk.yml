@@ -14,6 +14,7 @@ on:
       - fix/confirmed-scanner-clean-merge
       - feature/risk-manager-module
       - feature/crypto-market-completion
+      - feature/ai-opportunity-intelligence
 
 concurrency:
   group: trademaster-apk-${{ github.ref }}
