@@ -1092,7 +1092,10 @@ class MainActivity : Activity() {
             "سولانا (SOL)" to "SOLUSDT",
             "ریپل (XRP)" to "XRPUSDT",
             "کاردانو (ADA)" to "ADAUSDT",
-            "دوج‌کوین (DOGE)" to "DOGEUSDT"
+            "دوج‌کوین (DOGE)" to "DOGEUSDT",
+            "چین‌لینک (LINK)" to "LINKUSDT",
+            "آوالانچ (AVAX)" to "AVAXUSDT",
+            "لایت‌کوین (LTC)" to "LTCUSDT"
         )
         val intervals = listOf("15m", "1h", "4h", "1d", "1w", "1M")
         val candidates = mutableListOf<Triple<Boolean, Int, String>>()
