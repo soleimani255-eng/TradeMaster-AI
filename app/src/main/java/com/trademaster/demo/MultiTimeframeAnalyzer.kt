@@ -77,6 +77,18 @@ object MultiTimeframeAnalyzer {
             .sortedBy { it.openTime }
 
         if (candles.size < 55) return null
+        val intervalDuration = when (interval) {
+            "15m" -> 15 * 60 * 1000L
+            "1h" -> 60 * 60 * 1000L
+            "4h" -> 4 * 60 * 60 * 1000L
+            "1d" -> 24 * 60 * 60 * 1000L
+            "1w" -> 7 * 24 * 60 * 60 * 1000L
+            "1M" -> 30 * 24 * 60 * 60 * 1000L
+            else -> return null
+        }
+        if (System.currentTimeMillis() - candles.last().closeTime >
+            intervalDuration * 2 + 2 * 60 * 1000L
+        ) return null
 
         if (candles.any {
             !it.close.isFinite() || it.close <= 0.0 ||
