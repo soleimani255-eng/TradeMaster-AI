@@ -1,5 +1,6 @@
 
 name: Build TradeMaster AI APK
+# Trigger rebuild after splash theme attribute fix
 
 on:
   workflow_dispatch:
@@ -8,6 +9,7 @@ on:
       - main
       - fix/kotlin-source-duplicates
       - feature/premium-splash-screen
+      - fix/instant-splash-transition
 
 permissions:
   contents: read
@@ -296,6 +298,7 @@ jobs:
           fi
 
           mkdir -p "$TARGET_RES/values"
+          mkdir -p "$TARGET_RES/values-v31"
           mkdir -p "$TARGET_RES/drawable"
 
           cp -f "$SOURCE_RES/values/styles.xml" \
@@ -303,6 +306,18 @@ jobs:
 
           cp -f "$SOURCE_RES/drawable/splash_background.xml" \
             "$TARGET_RES/drawable/splash_background.xml"
+
+          if [ ! -f "$SOURCE_RES/values-v31/styles.xml" ] || \
+             [ ! -f "$SOURCE_RES/drawable/trademaster_splash_icon.xml" ]; then
+            echo "ERROR: Android 12 splash resources are missing"
+            exit 1
+          fi
+
+          cp -f "$SOURCE_RES/values-v31/styles.xml" \
+            "$TARGET_RES/values-v31/styles.xml"
+
+          cp -f "$SOURCE_RES/drawable/trademaster_splash_icon.xml" \
+            "$TARGET_RES/drawable/trademaster_splash_icon.xml"
 
           echo "Splash Screen resources copied successfully."
 
@@ -431,3 +446,5 @@ jobs:
           path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           
+
+# Rebuild after removing unresolved splash theme attribute.

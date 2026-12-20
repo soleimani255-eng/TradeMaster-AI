@@ -46,8 +46,8 @@ class SplashActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(dp(24), dp(24), dp(24), dp(24))
-            alpha = 0f
-            translationY = dp(20).toFloat()
+            alpha = 1f
+            translationY = 0f
         }
 
         val emblem = SplashEmblemView()
@@ -130,21 +130,13 @@ class SplashActivity : Activity() {
 
         setContentView(root)
 
-        content.animate()
-            .alpha(1f)
-            .translationY(0f)
-            .setStartDelay(100)
-            .setDuration(850)
-            .setInterpolator(DecelerateInterpolator())
-            .start()
-
         emblem.scaleX = 0.88f
         emblem.scaleY = 0.88f
         emblem.animate()
             .scaleX(1f)
             .scaleY(1f)
-            .setStartDelay(100)
-            .setDuration(900)
+            .setStartDelay(0)
+            .setDuration(450)
             .setInterpolator(DecelerateInterpolator())
             .start()
 
