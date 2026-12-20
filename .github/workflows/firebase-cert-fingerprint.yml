@@ -38,7 +38,7 @@ jobs:
             echo
             echo "Add this SHA-256 signing certificate fingerprint to the Android app in Firebase:"
             echo
-            echo "`$FINGERPRINT`"
+            echo "$FINGERPRINT"
             echo
             echo "This is a public certificate fingerprint; the keystore and passwords were not printed."
           } >> "$GITHUB_STEP_SUMMARY"
