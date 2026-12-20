@@ -1,4 +1,3 @@
-
 package com.trademaster.demo
 
 import android.os.Handler
@@ -6,6 +5,7 @@ import android.os.Looper
 import org.json.JSONArray
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.Locale
 
 data class MarketCandle(
     val openTime: Long,
@@ -19,8 +19,11 @@ data class MarketCandle(
 
 object CryptoMarketData {
 
-    private const val BASE_URL =
-        "https://data-api.binance.vision/api/v3/klines"
+    private const val BASE_URL = "https://data-api.binance.vision/api/v3/klines"
+    private val supportedIntervals = setOf(
+        "1m", "3m", "5m", "15m", "30m", "1h", "2h", "4h",
+        "6h", "8h", "12h", "1d", "3d", "1w", "1M"
+    )
 
     fun fetchKlines(
         symbol: String,
@@ -28,69 +31,97 @@ object CryptoMarketData {
         limit: Int = 100,
         callback: (List<MarketCandle>?, String?) -> Unit
     ) {
-        Thread {
+        Thread({
             var connection: HttpURLConnection? = null
-
             try {
-                val safeSymbol = symbol.uppercase()
-                val safeInterval = interval
-                val safeLimit = limit.coerceIn(2, 1000)
-
-                val requestUrl =
-                    "$BASE_URL?symbol=$safeSymbol" +
-                    "&interval=$safeInterval&limit=$safeLimit"
-
-                connection =
-                    URL(requestUrl).openConnection() as HttpURLConnection
-
-                connection.requestMethod = "GET"
-                connection.connectTimeout = 15000
-                connection.readTimeout = 15000
-                connection.setRequestProperty(
-                    "Accept",
-                    "application/json"
-                )
-
-                val responseCode = connection.responseCode
-
-                if (responseCode != 200) {
-                    throw Exception("خطای دریافت اطلاعات: HTTP $responseCode")
+                val safeSymbol = symbol.trim().uppercase(Locale.ROOT)
+                require(safeSymbol.matches(Regex("[A-Z0-9]{5,20}"))) {
+                    "نماد رمزارز معتبر نیست."
+                }
+                require(interval in supportedIntervals) {
+                    "بازه زمانی پشتیبانی نمی‌شود."
+                }
+                require(limit in 2..1000) {
+                    "تعداد کندل باید بین ۲ تا ۱۰۰۰ باشد."
                 }
 
-                val response = connection.inputStream
-                    .bufferedReader()
-                    .use { it.readText() }
+                val requestUrl = "$BASE_URL?symbol=$safeSymbol&interval=$interval&limit=$limit"
+                connection = URL(requestUrl).openConnection() as HttpURLConnection
+                connection.requestMethod = "GET"
+                connection.connectTimeout = 12000
+                connection.readTimeout = 15000
+                connection.useCaches = false
+                connection.instanceFollowRedirects = true
+                connection.setRequestProperty("Accept", "application/json")
+                connection.setRequestProperty("User-Agent", "TradeMasterAI/1.0")
 
-                val json = JSONArray(response)
-                val candles = mutableListOf<MarketCandle>()
-
-                for (i in 0 until json.length()) {
-                    val item = json.getJSONArray(i)
-
-                    candles.add(
-                        MarketCandle(
-                            openTime = item.getLong(0),
-                            open = item.getString(1).toDouble(),
-                            high = item.getString(2).toDouble(),
-                            low = item.getString(3).toDouble(),
-                            close = item.getString(4).toDouble(),
-                            volume = item.getString(5).toDouble(),
-                            closeTime = item.getLong(6)
-                        )
+                val responseCode = connection.responseCode
+                if (responseCode != HttpURLConnection.HTTP_OK) {
+                    val errorBody = try {
+                        connection.errorStream?.bufferedReader()?.use { it.readText() }
+                    } catch (_: Exception) {
+                        null
+                    }
+                    val detail = errorBody?.take(180)?.takeIf { it.isNotBlank() }
+                    throw IllegalStateException(
+                        detail ?: "خطای دریافت اطلاعات بازار: HTTP $responseCode"
                     )
                 }
 
-                Handler(Looper.getMainLooper()).post {
-                    callback(candles, null)
+                val response = connection.inputStream.bufferedReader().use { it.readText() }
+                val json = JSONArray(response)
+                if (json.length() == 0) {
+                    throw IllegalStateException("داده‌ای برای این نماد دریافت نشد.")
                 }
 
-            } catch (e: Exception) {
+                val candles = ArrayList<MarketCandle>(json.length())
+                for (i in 0 until json.length()) {
+                    val item = json.getJSONArray(i)
+                    if (item.length() < 7) {
+                        throw IllegalStateException("ساختار اطلاعات کندل نامعتبر است.")
+                    }
+                    val candle = MarketCandle(
+                        openTime = item.getLong(0),
+                        open = item.getString(1).toDouble(),
+                        high = item.getString(2).toDouble(),
+                        low = item.getString(3).toDouble(),
+                        close = item.getString(4).toDouble(),
+                        volume = item.getString(5).toDouble(),
+                        closeTime = item.getLong(6)
+                    )
+                    val validNumbers = listOf(
+                        candle.open, candle.high, candle.low,
+                        candle.close, candle.volume
+                    ).all { it.isFinite() }
+                    if (!validNumbers || candle.open <= 0.0 ||
+                        candle.low <= 0.0 || candle.close <= 0.0 ||
+                        candle.high < candle.low ||
+                        candle.high < maxOf(candle.open, candle.close) ||
+                        candle.low > minOf(candle.open, candle.close) ||
+                        candle.volume < 0.0 ||
+                        candle.closeTime < candle.openTime
+                    ) {
+                        throw IllegalStateException("داده نامعتبر در کندل شماره ${i + 1}.")
+                    }
+                    candles.add(candle)
+                }
+
+                val ordered = candles.sortedBy { it.openTime }
                 Handler(Looper.getMainLooper()).post {
-                    callback(null, e.message ?: "خطای نامشخص")
+                    callback(ordered, null)
+                }
+            } catch (e: Exception) {
+                val message = when (e) {
+                    is java.net.UnknownHostException -> "اتصال اینترنت یا دسترسی به سرور بازار برقرار نیست."
+                    is java.net.SocketTimeoutException -> "پاسخ سرور بازار بیش از حد طول کشید؛ دوباره تلاش کنید."
+                    else -> e.message ?: "خطای نامشخص در دریافت اطلاعات بازار."
+                }
+                Handler(Looper.getMainLooper()).post {
+                    callback(null, message)
                 }
             } finally {
                 connection?.disconnect()
             }
-        }.start()
+        }, "TradeMaster-MarketData").start()
     }
 }
