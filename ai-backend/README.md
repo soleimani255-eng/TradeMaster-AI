@@ -2,16 +2,27 @@
 
 This backend is an optional server-side bridge. The Android APK contains no provider credentials.
 
-## Default: free mode (no cloud AI charges)
+## Free mode (initial option)
 
-The production-safe default is:
+The gateway supports GroqCloud's Free tier using the `openai/gpt-oss-20b` model:
 
-- `AI_PROVIDER=disabled`
-- The app continues to use its deterministic market scanner and technical analysis.
-- No Gemini or OpenAI API is called and no model API charges can occur.
-- If the gateway is not deployed or AI is disabled, the app must continue to show algorithmic results normally.
+- Set `AI_PROVIDER=groq`.
+- Store `GROQ_API_KEY` only in the hosting platform's secret manager.
+- Groq's Free tier has model-specific request and token limits. The exact limits are shown in the Groq console and can change.
+- Stay on Groq's Free plan. Do not add a payment method or upgrade to the Developer tier unless the user explicitly approves paid usage.
+- When the free quota is reached, the gateway returns a controlled error. It never switches automatically to a paid provider.
 
-There is currently no approved, verified free generative-AI API configuration for distribution to users in the EEA. In particular, do not use the Gemini Developer API free tier for an API client made available to EEA users: Google's terms require paid services for that use. The Gemini option below is therefore paid-only for this deployment context.
+For EEA availability, review Groq's current Services Agreement and regional terms before production distribution. The agreement permits API integration into a customer application, but Groq's cloud services are developer/business services rather than consumer services. Confirm the account's eligibility and intended app distribution with Groq before public rollout.
+
+## Default safe mode
+
+The repository and deployment examples default to `AI_PROVIDER=disabled`. In this mode:
+
+- No Gemini, Groq, or OpenAI API is called.
+- The app continues to use its deterministic scanner and technical analysis.
+- No model API charges can occur.
+
+There is currently no approved, verified free Gemini Developer API configuration for distribution to EEA users. Google's terms require paid services when an API client is made available to users in the EEA, Switzerland, or UK. Do not use Gemini's free tier for that purpose.
 
 ## Optional paid AI modes (explicit approval required)
 
@@ -38,12 +49,12 @@ There is no automatic fallback between providers. The gateway never silently swi
 
 Required for a deployed gateway:
 
-- `AI_PROVIDER`: `disabled` (default), `openai`, or `gemini`.
+- `AI_PROVIDER`: `disabled` (default), `groq`, `openai`, or `gemini`.
 - `FIREBASE_PROJECT_ID`: Firebase project ID used by Firebase Admin SDK.
 - `FIREBASE_APP_ID`: optional exact Android Firebase App ID.
 - `AI_RATE_LIMIT_PER_MINUTE`: optional integer from 1 to 60.
 
-Provider-specific secrets are required only when that paid provider is explicitly enabled.
+Provider-specific secrets are required only when that provider is explicitly enabled.
 
 ## Endpoints
 
@@ -54,7 +65,7 @@ The request contains market type, symbol, timeframe, deterministic scanner signa
 
 ## Local development
 
-Use Node.js 22 or later. For the default no-AI mode, set `AI_PROVIDER=disabled` and `FIREBASE_PROJECT_ID`. Paid provider testing requires a separately approved key stored outside source control.
+Use Node.js 22 or later. For the default no-AI mode, set `AI_PROVIDER=disabled` and `FIREBASE_PROJECT_ID`. Provider testing requires a key stored outside source control.
 
 ## Safety and scope
 
