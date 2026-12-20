@@ -274,6 +274,8 @@ app.post("/v1/analyze", limiter, verifyAppCheck, async (req, res) => {
     // Server-side guard: AI cannot upgrade a weak, neutral, or opposing base signal.
     if (snapshot.base_signal === "HOLD" || snapshot.base_score < 65) {
       analysis.priority = "low";
+    } else if (snapshot.base_score < 85 && analysis.priority === "high") {
+      analysis.priority = "medium";
     }
     if (snapshot.base_signal === "BUY" && analysis.direction !== "bullish") {
       analysis.priority = "low";
