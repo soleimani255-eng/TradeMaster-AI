@@ -92,8 +92,12 @@ object CryptoBacktester {
             }
 
             val side = analysis.result.type
-            val stop = analysis.result.stopLoss ?: run { index++; continue }
-            val target = analysis.result.takeProfit ?: run { index++; continue }
+            val stop = analysis.result.stopLoss
+            val target = analysis.result.takeProfit
+            if (stop == null || target == null) {
+                index++
+                continue
+            }
             val next = candles[index + 1]
             val rawEntry = next.open
             val entry = if (side == SignalType.BUY) rawEntry * (1.0 + slip)
