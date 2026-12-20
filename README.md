@@ -4,7 +4,7 @@ Native Android assistant for cryptocurrency market monitoring, technical analysi
 
 ## Cryptocurrency capabilities
 
-- Public Binance spot-market candlestick data.
+- Public Binance spot-market candlestick data and 24-hour ticker statistics (change, high/low, and quote volume).
 - Multi-asset scanning across BTC, ETH, BNB, SOL, XRP, ADA, DOGE, LINK, AVAX, and LTC.
 - Multi-timeframe analysis: 15m, 1h, 4h, 1d, 1w, and 1M.
 - Technical analysis using RSI, MACD, SMA/EMA, ADX, directional movement (DI), ATR, Bollinger Bands, and approximate recent support/resistance.
@@ -12,7 +12,7 @@ Native Android assistant for cryptocurrency market monitoring, technical analysi
 - ATR-based stop-loss and take-profit estimates.
 - Background opportunity monitoring using Android JobScheduler and notifications, subject to Android scheduling and battery restrictions.
 - Position sizing and risk/reward calculations.
-- Trade journal and profit/loss tracking.
+- Trade journal with realized performance, profit factor, open exposure, and planned open risk summaries.
 - Walk-forward backtesting with fees, slippage, conservative stop-first handling when both stop and target occur in the same candle, and configurable starting capital and risk percentage.
 
 ## Important limitations
