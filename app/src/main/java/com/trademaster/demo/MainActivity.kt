@@ -64,6 +64,8 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Install Play Integrity before any feature requests an App Check token.
+        TradeMasterFirebase.initialize(this)
         showHome()
     }
 
