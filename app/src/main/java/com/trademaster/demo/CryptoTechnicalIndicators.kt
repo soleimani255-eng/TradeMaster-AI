@@ -53,7 +53,7 @@ object CryptoTechnicalIndicators {
         if (!atr.isFinite() || atr <= 0.0 || lastPrice <= 0.0) return null
 
         val adxData = calculateAdx(ordered, period) ?: return null
-        val window = closes.takeLast(period)
+        val window = closes.takeLast(20)
         val middle = window.average()
         val variance = window.map { (it - middle) * (it - middle) }.average()
         val deviation = sqrt(variance.coerceAtLeast(0.0))
