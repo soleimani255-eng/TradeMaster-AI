@@ -103,9 +103,9 @@ object CryptoBacktester {
             val entry = if (side == SignalType.BUY) rawEntry * (1.0 + slip)
                 else rawEntry * (1.0 - slip)
             val validLevels = if (side == SignalType.BUY) {
-                stop < entry && target > entry
+                stop < rawEntry && rawEntry < target && stop < entry && target > entry
             } else {
-                stop > entry && target < entry
+                target < rawEntry && rawEntry < stop && stop > entry && target < entry
             }
             if (!validLevels) {
                 index++
