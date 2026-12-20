@@ -3,6 +3,7 @@ package com.trademaster.demo
 import android.os.Handler
 import android.os.Looper
 import org.json.JSONArray
+import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
@@ -17,6 +18,17 @@ data class MarketCandle(
     val closeTime: Long
 )
 
+data class MarketTicker24h(
+    val symbol: String,
+    val lastPrice: Double,
+    val priceChange: Double,
+    val priceChangePercent: Double,
+    val highPrice: Double,
+    val lowPrice: Double,
+    val baseVolume: Double,
+    val quoteVolume: Double
+)
+
 object CryptoMarketData {
 
     private const val BASE_URL = "https://data-api.binance.vision/api/v3/klines"
@@ -24,6 +36,63 @@ object CryptoMarketData {
         "1m", "3m", "5m", "15m", "30m", "1h", "2h", "4h",
         "6h", "8h", "12h", "1d", "3d", "1w", "1M"
     )
+
+    fun fetch24hTicker(
+        symbol: String,
+        callback: (MarketTicker24h?, String?) -> Unit
+    ) {
+        Thread({
+            var connection: HttpURLConnection? = null
+            try {
+                val safeSymbol = symbol.trim().uppercase(Locale.ROOT)
+                require(safeSymbol.matches(Regex("[A-Z0-9]{5,20}"))) {
+                    "نماد رمزارز معتبر نیست."
+                }
+                val requestUrl =
+                    "https://data-api.binance.vision/api/v3/ticker/24hr?symbol=$safeSymbol"
+                connection = URL(requestUrl).openConnection() as HttpURLConnection
+                connection.requestMethod = "GET"
+                connection.connectTimeout = 10000
+                connection.readTimeout = 12000
+                connection.useCaches = false
+                connection.setRequestProperty("Accept", "application/json")
+                connection.setRequestProperty("User-Agent", "TradeMasterAI/1.0")
+                val code = connection.responseCode
+                if (code != HttpURLConnection.HTTP_OK) {
+                    throw IllegalStateException("خطای دریافت آمار ۲۴ ساعته: HTTP $code")
+                }
+                val body = connection.inputStream.bufferedReader().use { it.readText() }
+                val json = JSONObject(body)
+                val ticker = MarketTicker24h(
+                    symbol = json.getString("symbol"),
+                    lastPrice = json.getString("lastPrice").toDouble(),
+                    priceChange = json.getString("priceChange").toDouble(),
+                    priceChangePercent = json.getString("priceChangePercent").toDouble(),
+                    highPrice = json.getString("highPrice").toDouble(),
+                    lowPrice = json.getString("lowPrice").toDouble(),
+                    baseVolume = json.getString("volume").toDouble(),
+                    quoteVolume = json.getString("quoteVolume").toDouble()
+                )
+                val values = listOf(
+                    ticker.lastPrice, ticker.priceChange,
+                    ticker.priceChangePercent, ticker.highPrice,
+                    ticker.lowPrice, ticker.baseVolume, ticker.quoteVolume
+                )
+                if (values.any { !it.isFinite() } ||
+                    ticker.lastPrice <= 0.0 || ticker.highPrice < ticker.lowPrice ||
+                    ticker.lowPrice <= 0.0 || ticker.baseVolume < 0.0 ||
+                    ticker.quoteVolume < 0.0
+                ) throw IllegalStateException("آمار ۲۴ ساعته نامعتبر است.")
+                Handler(Looper.getMainLooper()).post { callback(ticker, null) }
+            } catch (e: Exception) {
+                Handler(Looper.getMainLooper()).post {
+                    callback(null, e.message ?: "خطا در دریافت آمار بازار")
+                }
+            } finally {
+                connection?.disconnect()
+            }
+        }, "TradeMaster-Ticker24h").start()
+    }
 
     fun fetchKlines(
         symbol: String,
