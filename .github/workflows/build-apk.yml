@@ -449,3 +449,5 @@ jobs:
           
 
 # Rebuild after removing unresolved splash theme attribute.
+
+# Trigger build for live signal screen validation.
