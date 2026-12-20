@@ -326,6 +326,21 @@ class MainActivity : Activity() {
             "نتیجه بک‌تست تضمین‌کننده عملکرد آینده نیست. " +
                 "در صورت برخورد حد ضرر و حد سود در یک کندل، خروج محافظه‌کارانه در حد ضرر فرض می‌شود."
         )
+        val capitalInput = EditText(this).apply {
+            hint = "سرمایه اولیه به USDT"
+            setText("10000")
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+            textSize = 15f
+        }
+        val riskInput = EditText(this).apply {
+            hint = "ریسک هر معامله (درصد)"
+            setText("1")
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+            textSize = 15f
+        }
+        content.addView(capitalInput)
+        content.addView(riskInput)
+
         val status = TextView(this).apply {
             text = "برای شروع، رمزارز و بازه زمانی را انتخاب کنید."
             textSize = 15f
@@ -358,6 +373,14 @@ class MainActivity : Activity() {
                         .setItems(intervals) { _, intervalIndex ->
                             val selected = symbols[symbolIndex]
                             val interval = intervals[intervalIndex]
+                            val initialCapital = capitalInput.text.toString().toDoubleOrNull()
+                            val riskPercent = riskInput.text.toString().toDoubleOrNull()
+                            if (initialCapital == null || initialCapital <= 0.0 ||
+                                riskPercent == null || riskPercent <= 0.0 || riskPercent > 5.0
+                            ) {
+                                status.text = "سرمایه باید مثبت باشد و ریسک هر معامله بین صفر تا ۵ درصد قرار گیرد."
+                                return@setItems
+                            }
                             status.text = "${selected.first}\nدریافت ۵۰۰ کندل بازه $interval..."
                             fetchMarketData(selected.second, interval, 500) { candles, error ->
                                 if (error != null || candles == null) {
@@ -366,7 +389,7 @@ class MainActivity : Activity() {
                                 }
                                 status.text = "داده دریافت شد؛ در حال اجرای بک‌تست..."
                                 Thread({
-                                    val result = CryptoBacktester.run(candles)
+                                    val result = CryptoBacktester.run(\n                                        candles,\n                                        initialCapital = initialCapital,\n                                        riskPercent = riskPercent\n                                    )
                                     mainHandler.post {
                                         if (result == null) {
                                             status.text = "داده کافی یا معتبر برای بک‌تست وجود ندارد."
