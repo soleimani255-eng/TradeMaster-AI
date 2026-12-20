@@ -33,7 +33,9 @@ class BackgroundOpportunityJobService : JobService() {
                 scanMarket(jobId)
             } finally {
                 runningJobs.remove(jobId)
-                jobFinished(params, false)
+                if (!cancelledJobs.contains(jobId)) {
+                    jobFinished(params, false)
+                }
             }
         }, "TradeMaster-BackgroundScan-$jobId")
         runningJobs[jobId] = worker
