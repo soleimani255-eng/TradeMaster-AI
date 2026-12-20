@@ -55,7 +55,8 @@ object CryptoBacktester {
             minimumSignalScore !in 50..100 || maxHoldingCandles < 1
         ) return null
 
-        val candles = sourceCandles.sortedBy { it.openTime }
+        val now = System.currentTimeMillis()
+        val candles = sourceCandles.filter { it.closeTime < now }.sortedBy { it.openTime }
         if (candles.size < 100) return null
         if (candles.any {
                 !it.open.isFinite() || !it.high.isFinite() ||
