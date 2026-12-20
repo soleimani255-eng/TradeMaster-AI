@@ -149,14 +149,16 @@ object MultiTimeframeAnalyzer {
                 (if (rsi > 55) 15 else 5) +
                 (if (macd > signalLine) 20 else 0) +
                 (if (latestPrice > sma20) 15 else 0) +
-                (if (technical.adx >= 25.0) 10 else 0)
+                (if (technical.adx >= 25.0) 10 else 0) +
+                (if (technical.ema20 > technical.ema50) 5 else 0)
             }
             TimeframeDirection.BEARISH -> {
                 50 +
                 (if (rsi < 45) 15 else 5) +
                 (if (macd < signalLine) 20 else 0) +
                 (if (latestPrice < sma20) 15 else 0) +
-                (if (technical.adx >= 25.0) 10 else 0)
+                (if (technical.adx >= 25.0) 10 else 0) +
+                (if (technical.ema20 < technical.ema50) 5 else 0)
             }
             TimeframeDirection.NEUTRAL -> 50
         }.coerceIn(0, 100)
