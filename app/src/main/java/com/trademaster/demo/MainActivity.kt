@@ -389,7 +389,11 @@ class MainActivity : Activity() {
                                 }
                                 status.text = "داده دریافت شد؛ در حال اجرای بک‌تست..."
                                 Thread({
-                                    val result = CryptoBacktester.run(\n                                        candles,\n                                        initialCapital = initialCapital,\n                                        riskPercent = riskPercent\n                                    )
+                                    val result = CryptoBacktester.run(
+                                        candles,
+                                        initialCapital = initialCapital,
+                                        riskPercent = riskPercent
+                                    )
                                     mainHandler.post {
                                         if (result == null) {
                                             status.text = "داده کافی یا معتبر برای بک‌تست وجود ندارد."
