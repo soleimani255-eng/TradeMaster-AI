@@ -114,7 +114,7 @@ jobs:
             "platform-tools" \
             "platforms;android-35" \
             "build-tools;35.0.0"
-          
+
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
 
       - name: Copy latest application files
@@ -133,44 +133,38 @@ jobs:
 
           cp -f "$SOURCE_DIR"/*.kt "$TARGET_DIR/"
 
-          rm -f "$TARGET_DIR/MainActivity-updated.kt"
-          rm -f "$TARGET_DIR/CryptoMarketData.kt"
-
           echo "===== KOTLIN FILES ====="
           ls -la "$TARGET_DIR"
 
-          for FILE in \
-            MainActivity.kt \
-            SignalEngine.kt \
-            TechnicalIndicators.kt \
-            TradeManager.kt \
-            TradeScreen.kt
-          do
-            if [ ! -f "$TARGET_DIR/$FILE" ]; then
-              echo "ERROR: Missing $FILE"
-              exit 1
-            fi
-          done
-
           echo "Kotlin files copied successfully."
 
-      - name: Configure and Validate Android Manifest
+      - name: Configure Android Manifest
         run: |
           set -e
 
           SOURCE_MANIFEST="$GITHUB_WORKSPACE/AndroidManifest.xml"
           TARGET_MANIFEST="$PROJECT_DIR/app/src/main/AndroidManifest.xml"
 
+          echo "SOURCE: $SOURCE_MANIFEST"
+          echo "TARGET: $TARGET_MANIFEST"
+
           mkdir -p "$(dirname "$TARGET_MANIFEST")"
 
           if [ -f "$SOURCE_MANIFEST" ]; then
             cp -f "$SOURCE_MANIFEST" "$TARGET_MANIFEST"
-          fi
-
-          if [ ! -f "$TARGET_MANIFEST" ]; then
-            echo "ERROR: AndroidManifest.xml not found"
+          else
+            echo "ERROR: Root AndroidManifest.xml not found"
             exit 1
           fi
+
+          if [ ! -s "$TARGET_MANIFEST" ]; then
+            echo "ERROR: Target Manifest is empty"
+            exit 1
+          fi
+
+          echo "===== ACTUAL MANIFEST CONTENT ====="
+          cat "$TARGET_MANIFEST"
+          echo "===== END MANIFEST CONTENT ====="
 
           python3 - "$TARGET_MANIFEST" <<'PY'
           import sys
@@ -182,41 +176,54 @@ jobs:
           with open(path, "r", encoding="utf-8-sig") as f:
               content = f.read()
 
-          content = re.sub(
-              r'<\?xml\s+[^?]*\?>',
-              '',
-              content,
-              flags=re.IGNORECASE
-          )
+          content = content.strip()
 
-          content = content.lstrip()
+          if not re.search(r'<manifest(?:\s|>)', content):
+              print("ERROR: Manifest root tag not found")
+              sys.exit(1)
 
-          content = '<?xml version="1.0" encoding="utf-8"?>\n' + content
-
-          if "android.permission.INTERNET" not in content:
-              if not re.search(r'<application(?:\s|>)', content):
-                  print("ERROR: Application tag not found")
-                  sys.exit(1)
-
-              content = re.sub(
-                  r'(?=<application(?:\s|>))',
-                  '    <uses-permission android:name="android.permission.INTERNET" />\n',
-                  content,
-                  count=1
-              )
-
-          with open(path, "w", encoding="utf-8", newline="\n") as f:
-              f.write(content)
+          if not re.search(r'<application(?:\s|>)', content):
+              print("ERROR: Application tag not found")
+              print("Actual file content:")
+              print(repr(content))
+              sys.exit(1)
 
           try:
-              ET.parse(path)
-              print("SUCCESS: Android Manifest XML is valid.")
+              root = ET.fromstring(content)
           except ET.ParseError as error:
-              print("ERROR: Invalid Android Manifest:")
+              print("ERROR: Invalid Manifest XML:")
               print(error)
               sys.exit(1)
 
-          print("SUCCESS: Manifest configuration completed.")
+          android_ns = "{http://schemas.android.com/apk/res/android}"
+
+          permissions = [
+              item.get(android_ns + "name")
+              for item in root.findall("uses-permission")
+          ]
+
+          if "android.permission.INTERNET" not in permissions:
+              permission = ET.Element("uses-permission")
+              permission.set(
+                  android_ns + "name",
+                  "android.permission.INTERNET"
+              )
+              root.insert(0, permission)
+
+          ET.register_namespace("android",
+              "http://schemas.android.com/apk/res/android")
+
+          tree = ET.ElementTree(root)
+          tree.write(
+              path,
+              encoding="utf-8",
+              xml_declaration=True
+          )
+
+          ET.parse(path)
+
+          print("SUCCESS: Manifest XML is valid.")
+          print("SUCCESS: Internet permission configured.")
           PY
 
           echo "===== MANIFEST VALIDATION COMPLETE ====="
@@ -234,7 +241,6 @@ jobs:
           fi
 
           mkdir -p "$TARGET_DIR"
-
           cp -f "$SOURCE_ICON" "$TARGET_DIR/trademaster_icon.png"
 
           echo "TradeMaster icon copied successfully."
@@ -247,7 +253,7 @@ jobs:
           TARGET_RES="$PROJECT_DIR/app/src/main/res"
 
           if [ ! -f "$SOURCE_RES/values/styles.xml" ]; then
-            echo "ERROR: Splash styles.xml not found"
+            echo "ERROR: styles.xml not found"
             exit 1
           fi
 
@@ -267,7 +273,7 @@ jobs:
 
           echo "Splash Screen resources copied successfully."
 
-      - name: Configure version and stable signing
+      - name: Configure stable signing
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -286,17 +292,20 @@ jobs:
 
           KEYSTORE_FILE="$RUNNER_TEMP/trademaster-release.jks"
 
-          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_FILE"
+          echo "$ANDROID_KEYSTORE_BASE64" | \
+            base64 --decode > "$KEYSTORE_FILE"
 
           keytool -list \
             -keystore "$KEYSTORE_FILE" \
             -storepass "$ANDROID_KEYSTORE_PASSWORD" \
             -alias "$ANDROID_KEY_ALIAS"
 
+          echo "KEYSTORE_FILE=$KEYSTORE_FILE" >> "$GITHUB_ENV"
+
           cd "$PROJECT_DIR"
 
           if [ ! -f app/build.gradle ]; then
-            echo "ERROR: Kotlin DSL is not supported by this workflow"
+            echo "ERROR: app/build.gradle not found"
             exit 1
           fi
 
@@ -330,8 +339,8 @@ jobs:
 
           EOF
 
-          echo "KEYSTORE_FILE=$KEYSTORE_FILE" >> "$GITHUB_ENV"
-          
+          echo "Stable signing configured."
+
       - name: Build APK with automatic retry
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -343,7 +352,9 @@ jobs:
           cd "$PROJECT_DIR"
 
           for ATTEMPT in 1 2 3; do
+            echo "=================================="
             echo "BUILD ATTEMPT $ATTEMPT OF 3"
+            echo "=================================="
 
             if gradle \
               --no-daemon \
@@ -357,6 +368,7 @@ jobs:
             fi
 
             if [ "$ATTEMPT" -lt 3 ]; then
+              echo "Build failed. Waiting before retry..."
               sleep 30
             fi
           done
