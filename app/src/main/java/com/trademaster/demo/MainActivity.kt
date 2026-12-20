@@ -33,7 +33,7 @@ import kotlin.math.max
 
 class MainActivity : Activity() {
 
-    private val appVersion = "2.0"
+    private val appVersion = "2.1"
 
     private val prefsName = "trademaster_history"
     private val historyKey = "signals"
@@ -1431,7 +1431,7 @@ class MainActivity : Activity() {
                 marketView.text =
                     "$title\n\n$tickerSummary\n\n" +
                     "قیمت آخرین کندل یک‌ساعته: ${formatPrice(latestPrice)} USDT\n\n" +
-                    "========== جمع‌بندی نسخه ۱٫۸ ==========\n" +
+                    "========== جمع‌بندی تحلیل چندتایم‌فریمی ==========\n" +
                     "سبک معاملاتی: ${styleName(currentStyle)}\n" +
                     "جهت غالب بازار: ${directionName(analysis.direction)}\n" +
                     "نتیجه: $signalText\n" +
