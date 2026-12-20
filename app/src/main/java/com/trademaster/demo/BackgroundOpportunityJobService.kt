@@ -11,6 +11,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import java.util.concurrent.Callable
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -21,30 +22,41 @@ class BackgroundOpportunityJobService : JobService() {
         "ADAUSDT", "DOGEUSDT", "LINKUSDT", "AVAXUSDT", "LTCUSDT"
     )
     private val intervals = listOf("15m", "1h", "4h", "1d", "1w", "1M")
-
-    @Volatile private var stopped = false
-    @Volatile private var scanThread: Thread? = null
+    private val cancelledJobs = ConcurrentHashMap.newKeySet<Int>()
+    private val runningJobs = ConcurrentHashMap<Int, Thread>()
 
     override fun onStartJob(params: JobParameters): Boolean {
-        stopped = false
-        scanThread = Thread({
+        val jobId = params.jobId
+        cancelledJobs.remove(jobId)
+        val worker = Thread({
             try {
-                scanMarket()
+                scanMarket(jobId)
             } finally {
+                runningJobs.remove(jobId)
                 jobFinished(params, false)
             }
-        }, "TradeMaster-BackgroundScan").also { it.start() }
+        }, "TradeMaster-BackgroundScan-$jobId")
+        runningJobs[jobId] = worker
+        worker.start()
         return true
     }
 
     override fun onStopJob(params: JobParameters): Boolean {
-        stopped = true
-        scanThread?.interrupt()
+        val jobId = params.jobId
+        cancelledJobs.add(jobId)
+        runningJobs[jobId]?.interrupt()
         return true
     }
 
-    private fun fetch(symbol: String, interval: String): List<MarketCandle>? {
-        if (stopped || Thread.currentThread().isInterrupted) return null
+    private fun isCancelled(jobId: Int): Boolean =
+        cancelledJobs.contains(jobId) || Thread.currentThread().isInterrupted
+
+    private fun fetch(
+        jobId: Int,
+        symbol: String,
+        interval: String
+    ): List<MarketCandle>? {
+        if (isCancelled(jobId)) return null
         val latch = CountDownLatch(1)
         var data: List<MarketCandle>? = null
         CryptoMarketData.fetchKlines(symbol, interval, 100) { candles, _ ->
@@ -59,16 +71,16 @@ class BackgroundOpportunityJobService : JobService() {
         }
     }
 
-    private fun scanMarket() {
+    private fun scanMarket(jobId: Int) {
         val executor = Executors.newFixedThreadPool(3)
         try {
             val tasks = symbols.map { symbol ->
                 Callable {
-                    if (stopped || Thread.currentThread().isInterrupted) return@Callable
+                    if (isCancelled(jobId)) return@Callable
                     val data = mutableMapOf<String, List<MarketCandle>>()
                     for (interval in intervals) {
-                        if (stopped || Thread.currentThread().isInterrupted) return@Callable
-                        val candles = fetch(symbol, interval) ?: return@Callable
+                        if (isCancelled(jobId)) return@Callable
+                        val candles = fetch(jobId, symbol, interval) ?: return@Callable
                         data[interval] = candles
                     }
                     val multi = MultiTimeframeAnalyzer.analyze(
@@ -82,21 +94,27 @@ class BackgroundOpportunityJobService : JobService() {
                         TimeframeDirection.BEARISH -> hourly.result.type == SignalType.SELL
                         TimeframeDirection.NEUTRAL -> false
                     }
-                    if (confirmed && !stopped) notifyIfNew(symbol, hourly)
+                    if (confirmed && !isCancelled(jobId)) {
+                        notifyIfNew(jobId, symbol, hourly)
+                    }
                 }
             }
             executor.invokeAll(tasks, 7, TimeUnit.MINUTES)
         } catch (_: InterruptedException) {
             Thread.currentThread().interrupt()
         } catch (_: Exception) {
-            // A failed symbol must not stop monitoring of the remaining market.
+            // One failed asset must not stop monitoring the remaining market.
         } finally {
             executor.shutdownNow()
         }
     }
 
-    private fun notifyIfNew(symbol: String, analysis: LiveCryptoAnalysis) {
-        if (stopped) return
+    private fun notifyIfNew(
+        jobId: Int,
+        symbol: String,
+        analysis: LiveCryptoAnalysis
+    ) {
+        if (isCancelled(jobId)) return
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED
