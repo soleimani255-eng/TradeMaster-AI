@@ -109,13 +109,15 @@ object MultiTimeframeAnalyzer {
             latestPrice > sma20 &&
             sma20 > sma50 &&
             macd > signalLine &&
-            rsi > 50.0
+            rsi > 50.0 &&
+            technical.directionalBias == TimeframeDirection.BULLISH
 
         val bearish =
             latestPrice < sma20 &&
             sma20 < sma50 &&
             macd < signalLine &&
-            rsi < 50.0
+            rsi < 50.0 &&
+            technical.directionalBias == TimeframeDirection.BEARISH
 
         val direction = when {
             bullish -> TimeframeDirection.BULLISH
@@ -128,13 +130,15 @@ object MultiTimeframeAnalyzer {
                 50 +
                 (if (rsi > 55) 15 else 5) +
                 (if (macd > signalLine) 20 else 0) +
-                (if (latestPrice > sma20) 15 else 0)
+                (if (latestPrice > sma20) 15 else 0) +
+                (if (technical.adx >= 25.0) 10 else 0)
             }
             TimeframeDirection.BEARISH -> {
                 50 +
                 (if (rsi < 45) 15 else 5) +
                 (if (macd < signalLine) 20 else 0) +
-                (if (latestPrice < sma20) 15 else 0)
+                (if (latestPrice < sma20) 15 else 0) +
+                (if (technical.adx >= 25.0) 10 else 0)
             }
             TimeframeDirection.NEUTRAL -> 50
         }.coerceIn(0, 100)
@@ -149,7 +153,11 @@ object MultiTimeframeAnalyzer {
             rsi = rsi,
             macd = macd,
             signalLine = signalLine,
-            candleCloseTime = candles.last().closeTime
+            candleCloseTime = candles.last().closeTime,
+            adx = technical.adx,
+            plusDi = technical.plusDi,
+            minusDi = technical.minusDi,
+            atrPercent = technical.atrPercent
         )
     }
 
