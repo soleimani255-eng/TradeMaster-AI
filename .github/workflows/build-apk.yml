@@ -446,3 +446,5 @@ jobs:
           path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           
+
+# Rebuild after removing unresolved splash theme attribute.
