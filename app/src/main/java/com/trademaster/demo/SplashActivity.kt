@@ -231,7 +231,7 @@ class SplashActivity : Activity() {
                 lineTo(w - inset, h - inset - corner)
             }
             paint.color = Color.argb(105, 224, 183, 91)
-            paint.strokeWidth = dp(1.4f).toFloat()
+            paint.strokeWidth = dp(1).toFloat()
             canvas.drawPath(corners, paint)
 
             val chart = Path().apply {
