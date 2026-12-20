@@ -15,6 +15,10 @@ on:
       - feature/risk-manager-module
       - feature/crypto-market-completion
 
+concurrency:
+  group: trademaster-apk-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
