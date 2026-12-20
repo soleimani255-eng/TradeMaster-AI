@@ -258,40 +258,127 @@ class MainActivity : Activity() {
 
     private fun showSignals() {
 
-        setupScreen("سیگنال‌های معاملاتی")
+        setupScreen("سیگنال‌های زنده بازار")
 
-        val result = SignalEngine.analyze(prices)
+        val symbols = listOf(
+            "بیت‌کوین (BTC)" to "BTCUSDT",
+            "اتریوم (ETH)" to "ETHUSDT",
+            "بایننس‌کوین (BNB)" to "BNBUSDT",
+            "سولانا (SOL)" to "SOLUSDT",
+            "ریپل (XRP)" to "XRPUSDT",
+            "کاردانو (ADA)" to "ADAUSDT",
+            "دوج‌کوین (DOGE)" to "DOGEUSDT"
+        )
 
-        val signalName = when (result.type) {
-            SignalType.BUY -> "خرید"
-            SignalType.SELL -> "فروش"
-            SignalType.HOLD -> "انتظار"
+        var selectedSymbolIndex = 0
+        var requestId = 0
+
+        val statusView = TextView(this).apply {
+            text = "در حال آماده‌سازی تحلیل زنده..."
+            textSize = 15f
+            setTextColor(Color.rgb(25, 45, 70))
+            setPadding(16.dp(), 18.dp(), 16.dp(), 18.dp())
+            setBackgroundColor(Color.WHITE)
+        }
+        content.addView(statusView)
+
+        fun loadLiveSignal() {
+            requestId++
+            val thisRequest = requestId
+            val selected = symbols[selectedSymbolIndex]
+
+            statusView.text =
+                "${selected.first}\nدر حال دریافت ۲۰۰ کندل یک‌ساعته از بازار..."
+
+            fetchMarketData(selected.second, "1h", 200) { candles, error ->
+                if (thisRequest != requestId) return@fetchMarketData
+
+                if (error != null || candles == null) {
+                    statusView.text =
+                        "${selected.first}\n\nدریافت اطلاعات بازار ناموفق بود.\n" +
+                        (error ?: "خطای نامشخص")
+                    return@fetchMarketData
+                }
+
+                val analysis = CryptoSignalAnalyzer.analyze(
+                    selected.second,
+                    candles
+                )
+
+                if (analysis == null) {
+                    statusView.text =
+                        "${selected.first}\n\nداده کافی یا معتبر برای تحلیل وجود ندارد. " +
+                        "لطفاً دوباره تلاش کنید."
+                    return@fetchMarketData
+                }
+
+                val result = analysis.result
+                val signalName = when (result.type) {
+                    SignalType.BUY -> "خرید؛ نیازمند بررسی و تأیید شما"
+                    SignalType.SELL -> "فروش؛ نیازمند بررسی و تأیید شما"
+                    SignalType.HOLD -> "انتظار؛ فعلاً ورود نکنید"
+                }
+
+                val candleTime = SimpleDateFormat(
+                    "yyyy/MM/dd - HH:mm",
+                    Locale.getDefault()
+                ).format(Date(analysis.candleCloseTime))
+
+                statusView.text =
+                    "${selected.first}\n\n" +
+                    "نتیجه تحلیل یک‌ساعته: $signalName\n" +
+                    "امتیاز سیگنال: ${result.score} از ۱۰۰\n" +
+                    "قیمت آخرین کندل بسته‌شده: ${formatPrice(analysis.latestPrice)} USDT\n" +
+                    "زمان بسته‌شدن کندل: $candleTime\n\n" +
+                    "روند بازار: ${analysis.trend}\n" +
+                    "RSI: ${formatPrice(analysis.rsi)}\n" +
+                    "MACD: ${String.format(Locale.US, "%.6f", analysis.macd)}\n" +
+                    "خط سیگنال: ${String.format(Locale.US, "%.6f", analysis.signalLine)}\n" +
+                    "نسبت حجم به میانگین: ${String.format(Locale.US, "%.2f", analysis.volumeRatio)}\n\n" +
+                    "قیمت ورود مرجع: ${formatPrice(result.entryPrice)} USDT\n" +
+                    "حد ضرر محاسباتی: ${formatPrice(result.stopLoss)} USDT\n" +
+                    "حد سود محاسباتی: ${formatPrice(result.takeProfit)} USDT\n\n" +
+                    "دلایل تحلیل:\n" +
+                    result.reasons.joinToString("\n") { "• $it" } +
+                    "\n\nتوجه: این تحلیل بر پایه داده‌های عمومی بازار است؛ " +
+                    "تضمینی برای سود نیست و هیچ سفارش واقعی ثبت نمی‌شود."
+
+                saveSignal(result)
+            }
         }
 
-        addCard("نوع سیگنال", signalName)
-        addCard("امتیاز تحلیل", result.score.toString())
-        addCard("قیمت ورود", formatPrice(result.entryPrice))
-        addCard("حد ضرر", formatPrice(result.stopLoss))
-        addCard("حد سود", formatPrice(result.takeProfit))
-        addCard("RSI", formatPrice(result.rsi))
-        addCard("MACD", formatPrice(result.macd))
-        addCard("خط سیگنال", formatPrice(result.signalLine))
+        addActionButton("انتخاب رمزارز") {
+            val names = symbols.map { it.first }.toTypedArray()
+            AlertDialog.Builder(this)
+                .setTitle("رمزارز موردنظر را انتخاب کنید")
+                .setSingleChoiceItems(names, selectedSymbolIndex) { dialog, which ->
+                    selectedSymbolIndex = which
+                    dialog.dismiss()
+                    loadLiveSignal()
+                }
+                .setNegativeButton("انصراف", null)
+                .show()
+        }
 
-        addCard(
-            "دلایل تحلیل",
-            result.reasons.joinToString("\n")
-        )
+        addActionButton("به‌روزرسانی تحلیل زنده") {
+            loadLiveSignal()
+        }
 
-        saveSignal(result)
-
-        addWarning(
-            "این سیگنال بر اساس داده‌های آزمایشی تولید شده " +
-                "و سفارش واقعی ثبت نمی‌کند."
-        )
+        addActionButton("تحلیل پیشرفته شش تایم‌فریمی") {
+            showCryptoMarket()
+        }
 
         addActionButton("بازگشت به صفحه اصلی") {
             showHome()
         }
+
+        addWarning(
+            "تحلیل فقط پس از بسته‌شدن کندل یک‌ساعته انجام می‌شود تا " +
+            "سیگنال بر اساس کندل ناتمام صادر نشود. قبل از هر تصمیم، " +
+            "حد ضرر و اندازه موقعیت را بررسی کنید."
+        )
+
+        loadLiveSignal()
     }
 
     private fun saveSignal(result: SignalResult) {
