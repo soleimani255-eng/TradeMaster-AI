@@ -1404,7 +1404,7 @@ class MainActivity : Activity() {
                         "RSI: ${String.format(Locale.US, "%.2f", item.rsi)} | " +
                         "MACD: ${String.format(Locale.US, "%.6f", item.macd)}\n" +
                         "ADX: ${String.format(Locale.US, "%.2f", item.adx)} | " +
-                        "ATR: ${String.format(Locale.US, "%.2f", item.atrPercent)}٪\\n" +
+                        "ATR: ${String.format(Locale.US, "%.2f", item.atrPercent)}٪\n" +
                         "EMA20/EMA50: ${formatPrice(item.ema20)} / ${formatPrice(item.ema50)}\\n" +
                         "بولینگر بالا/پایین: ${formatPrice(item.bollingerUpper)} / ${formatPrice(item.bollingerLower)}\\n" +
                         "حمایت/مقاومت: ${formatPrice(item.support)} / ${formatPrice(item.resistance)}"
