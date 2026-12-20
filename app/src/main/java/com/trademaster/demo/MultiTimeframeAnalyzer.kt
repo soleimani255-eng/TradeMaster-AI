@@ -23,7 +23,11 @@ data class TimeframeResult(
     val rsi: Double,
     val macd: Double,
     val signalLine: Double,
-    val candleCloseTime: Long
+    val candleCloseTime: Long,
+    val adx: Double = 0.0,
+    val plusDi: Double = 0.0,
+    val minusDi: Double = 0.0,
+    val atrPercent: Double = 0.0
 )
 
 data class MultiTimeframeResult(
@@ -94,6 +98,7 @@ object MultiTimeframeAnalyzer {
         val rsi = rsiValues.lastOrNull() ?: return null
         val macd = macdData.first.lastOrNull() ?: return null
         val signalLine = macdData.second.lastOrNull() ?: return null
+        val technical = CryptoTechnicalIndicators.analyze(candles) ?: return null
 
         if (!rsi.isFinite() ||
             !macd.isFinite() ||
