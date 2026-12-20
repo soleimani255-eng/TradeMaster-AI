@@ -11,6 +11,7 @@ on:
       - feature/premium-splash-screen
       - fix/instant-splash-transition
       - feature/live-signal-screen
+      - fix/confirmed-scanner-clean-merge
 
 permissions:
   contents: read
