@@ -267,7 +267,10 @@ class MainActivity : Activity() {
             "سولانا (SOL)" to "SOLUSDT",
             "ریپل (XRP)" to "XRPUSDT",
             "کاردانو (ADA)" to "ADAUSDT",
-            "دوج‌کوین (DOGE)" to "DOGEUSDT"
+            "دوج‌کوین (DOGE)" to "DOGEUSDT",
+            "چین‌لینک (LINK)" to "LINKUSDT",
+            "آوالانچ (AVAX)" to "AVAXUSDT",
+            "لایت‌کوین (LTC)" to "LTCUSDT"
         )
 
         var selectedSymbolIndex = 0
@@ -991,25 +994,54 @@ class MainActivity : Activity() {
                     if (analysis == null) {
                         skipped.add(displayName)
                     } else {
-                        val signal = when {
-                            !analysis.signalAllowed -> "انتظار؛ شرایط ورود کامل نیست"
-                            analysis.direction == TimeframeDirection.BULLISH -> "بررسی فرصت خرید"
-                            analysis.direction == TimeframeDirection.BEARISH -> "بررسی فرصت فروش"
-                            else -> "انتظار"
+                        // تأیید دوم: موتور سیگنال مستقل روی کندل‌های بسته‌شده یک‌ساعته
+                        val hourlyAnalysis = CryptoSignalAnalyzer.analyze(
+                            symbol,
+                            marketData["1h"] ?: emptyList()
+                        )
+                        val hourlyType = hourlyAnalysis?.result?.type
+                        val directionMatches = when (analysis.direction) {
+                            TimeframeDirection.BULLISH -> hourlyType == SignalType.BUY
+                            TimeframeDirection.BEARISH -> hourlyType == SignalType.SELL
+                            TimeframeDirection.NEUTRAL -> false
                         }
-                        val entryReference = marketData["1h"]?.lastOrNull()?.close ?: 0.0
-                        val reasons = analysis.reasons.take(3).joinToString("؛ ")
+                        val confirmed = analysis.signalAllowed && directionMatches
+                        val signal = when {
+                            confirmed && analysis.direction == TimeframeDirection.BULLISH ->
+                                "خرید؛ تأییدشده در چند تایم‌فریم و تحلیل یک‌ساعته"
+                            confirmed && analysis.direction == TimeframeDirection.BEARISH ->
+                                "فروش؛ تأییدشده در چند تایم‌فریم و تحلیل یک‌ساعته"
+                            analysis.signalAllowed ->
+                                "در انتظار تأیید دوم؛ فعلاً ورود پیشنهاد نمی‌شود"
+                            else -> "انتظار؛ شرایط ورود کامل نیست"
+                        }
+                        val entryReference = hourlyAnalysis?.latestPrice
+                            ?: marketData["1h"]
+                                ?.filter { it.closeTime < System.currentTimeMillis() }
+                                ?.maxByOrNull { it.closeTime }?.close
+                            ?: 0.0
+                        val hourlyScore = hourlyAnalysis?.result?.score ?: 0
+                        val combinedScore = if (hourlyAnalysis != null) {
+                            (analysis.score + hourlyScore) / 2
+                        } else {
+                            analysis.score
+                        }
+                        val reasons = (
+                            analysis.reasons +
+                                (hourlyAnalysis?.result?.reasons?.take(2) ?: emptyList())
+                            ).distinct().take(4).joinToString("؛ ")
                             .ifBlank { "تأیید کافی در دلایل تحلیل ثبت نشده است." }
                         candidates.add(
                             Triple(
-                                analysis.signalAllowed,
-                                analysis.score,
+                                confirmed,
+                                combinedScore,
                                 "$displayName\n" +
                                 "وضعیت: $signal\n" +
-                                "امتیاز تحلیل: ${analysis.score} از ۱۰۰ | " +
+                                "امتیاز ترکیبی: $combinedScore از ۱۰۰\n" +
+                                "امتیاز چندتایم‌فریمی: ${analysis.score} | امتیاز یک‌ساعته: $hourlyScore\n" +
                                 "توافق تایم‌فریم‌ها: ${analysis.agreement}٪\n" +
                                 "امتیاز خرید: ${analysis.buyScore} | امتیاز فروش: ${analysis.sellScore}\n" +
-                                "قیمت مرجع آخرین کندل یک‌ساعته: ${formatPrice(entryReference)} USDT\n" +
+                                "قیمت مرجع آخرین کندل بسته‌شده یک‌ساعته: ${formatPrice(entryReference)} USDT\n" +
                                 "دلایل: $reasons"
                             )
                         )
