@@ -398,6 +398,28 @@ jobs:
 
           echo "Stable signing configured."
 
+      - name: Configure Firebase App Check dependencies
+        run: |
+          set -e
+          cd "$PROJECT_DIR"
+
+          APP_GRADLE="app/build.gradle"
+          if [ ! -f "$APP_GRADLE" ]; then
+            echo "ERROR: app/build.gradle not found for Firebase dependencies"
+            exit 1
+          fi
+
+          cat >> "$APP_GRADLE" <<'EOF'
+
+          dependencies {
+              implementation platform("com.google.firebase:firebase-bom:35.3.0")
+              implementation "com.google.firebase:firebase-appcheck-playintegrity"
+          }
+          EOF
+
+          echo "Firebase App Check Play Integrity dependencies configured."
+          grep -q "firebase-appcheck-playintegrity" "$APP_GRADLE"
+
       - name: Build APK with automatic retry
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
