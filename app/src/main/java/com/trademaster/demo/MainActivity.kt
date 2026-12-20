@@ -1297,7 +1297,10 @@ class MainActivity : Activity() {
             "سولانا (SOL)" to "SOLUSDT",
             "ریپل (XRP)" to "XRPUSDT",
             "کاردانو (ADA)" to "ADAUSDT",
-            "دوج‌کوین (DOGE)" to "DOGEUSDT"
+            "دوج‌کوین (DOGE)" to "DOGEUSDT",
+            "چین‌لینک (LINK)" to "LINKUSDT",
+            "آوالانچ (AVAX)" to "AVAXUSDT",
+            "لایت‌کوین (LTC)" to "LTCUSDT"
         )
 
         var selectedSymbolIndex = 0
@@ -1350,19 +1353,20 @@ class MainActivity : Activity() {
             val marketData = mutableMapOf<String, List<MarketCandle>>()
             val errors = mutableListOf<String>()
             var completed = 0
+            var tickerSummary = "در حال دریافت آمار ۲۴ ساعته..."
 
             fun displayResult() {
                 if (thisRequest != requestId) return
 
                 if (errors.isNotEmpty()) {
-                    marketView.text = "$title\n\nتحلیل کامل انجام نشد؛ داده همه تایم‌فریم‌ها لازم است.\n" +
+                    marketView.text = "$title\n\n$tickerSummary\n\nتحلیل کامل انجام نشد؛ داده همه تایم‌فریم‌ها لازم است.\n" +
                         errors.joinToString("\n")
                     return
                 }
 
                 val analysis = MultiTimeframeAnalyzer.analyze(marketData, currentStyle)
                 if (analysis == null) {
-                    marketView.text = "$title\nاطلاعات کافی برای تحلیل دریافت نشد."
+                    marketView.text = "$title\n$tickerSummary\nاطلاعات کافی برای تحلیل دریافت نشد."
                     return
                 }
 
@@ -1422,7 +1426,7 @@ class MainActivity : Activity() {
                 }
 
                 marketView.text =
-                    "$title\n\n" +
+                    "$title\n\n$tickerSummary\n\n" +
                     "قیمت آخرین کندل یک‌ساعته: ${formatPrice(latestPrice)} USDT\n\n" +
                     "========== جمع‌بندی نسخه ۱٫۸ ==========\n" +
                     "سبک معاملاتی: ${styleName(currentStyle)}\n" +
@@ -1444,6 +1448,19 @@ class MainActivity : Activity() {
                     "هشدار: این تحلیل آموزشی و آزمایشی است؛ سفارش واقعی ثبت نمی‌شود."
             }
 
+            fetch24hTicker(symbol) { ticker, tickerError ->
+                if (thisRequest != requestId) return@fetch24hTicker
+                tickerSummary = if (ticker != null) {
+                    val change = String.format(Locale.US, "%.2f", ticker.priceChangePercent)
+                    "تغییر ۲۴ ساعته: $change٪ | بیشترین: ${formatPrice(ticker.highPrice)} USDT | " +
+                        "کمترین: ${formatPrice(ticker.lowPrice)} USDT | حجم: ${formatPrice(ticker.quoteVolume)} USDT"
+                } else {
+                    "آمار ۲۴ ساعته در دسترس نیست: ${tickerError ?: "خطای نامشخص"}"
+                }
+                completed++
+                if (completed == intervals.size + 1) displayResult()
+            }
+
             for (interval in intervals) {
                 fetchMarketData(symbol, interval, 100) { candles, error ->
                     if (thisRequest != requestId) return@fetchMarketData
@@ -1453,7 +1470,7 @@ class MainActivity : Activity() {
                         marketData[interval] = candles
                     }
                     completed++
-                    if (completed == intervals.size) displayResult()
+                    if (completed == intervals.size + 1) displayResult()
                 }
             }
         }
