@@ -139,6 +139,19 @@ object CryptoSignalAnalyzer {
                 sellReasons.add("ADX و DI برتری روند نزولی را تأیید می‌کنند.")
             }
 
+            val bullishEma = technical.ema20 > technical.ema50 &&
+                latestPrice > technical.ema20
+            val bearishEma = technical.ema20 < technical.ema50 &&
+                latestPrice < technical.ema20
+            if (bullishEma) {
+                buyScore += 5
+                buyReasons.add("EMA20 بالاتر از EMA50 است و قیمت بالای EMA20 قرار دارد.")
+            }
+            if (bearishEma) {
+                sellScore += 5
+                sellReasons.add("EMA20 پایین‌تر از EMA50 است و قیمت زیر EMA20 قرار دارد.")
+            }
+
             val buyTotal = (buyScore + volumeScore).coerceIn(0, 100)
             val sellTotal = (sellScore + volumeScore).coerceIn(0, 100)
 
@@ -171,6 +184,7 @@ object CryptoSignalAnalyzer {
             fun number(value: Double) = String.format(locale, "%.2f", value)
 
             reasons.add("روند بازار: $trend")
+            reasons.add("EMA20 / EMA50: ${number(technical.ema20)} / ${number(technical.ema50)}")
             reasons.add("نسبت حجم به میانگین: ${number(volumeRatio)}")
             reasons.add("قدرت روند ADX: ${number(technical.adx)}")
             reasons.add("DI مثبت: ${number(technical.plusDi)} | DI منفی: ${number(technical.minusDi)}")
