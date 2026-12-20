@@ -6,6 +6,7 @@ on:
   push:
     branches:
       - main
+      - fix/kotlin-source-duplicates
 
 permissions:
   contents: read
@@ -131,12 +132,43 @@ jobs:
 
           mkdir -p "$TARGET_DIR"
 
+          echo "Removing stale Kotlin source files from extracted ZIP..."
+          find "$TARGET_DIR" -maxdepth 1 -type f -name '*.kt' -delete
+
           cp -f "$SOURCE_DIR"/*.kt "$TARGET_DIR/"
 
           echo "===== KOTLIN FILES ====="
           ls -la "$TARGET_DIR"
 
-          echo "Kotlin files copied successfully."
+          if [ ! -f "$TARGET_DIR/MainActivity.kt" ]; then
+            echo "ERROR: MainActivity.kt is missing"
+            exit 1
+          fi
+
+          if [ ! -f "$TARGET_DIR/CryptoMarketData.kt" ]; then
+            echo "ERROR: CryptoMarketData.kt is missing"
+            exit 1
+          fi
+
+          MAIN_COUNT=$(grep -R -h -E '^[[:space:]]*class MainActivity([[:space:]:({]|$)' "$TARGET_DIR" --include='*.kt' | wc -l)
+          CANDLE_COUNT=$(grep -R -h -E '^[[:space:]]*data class MarketCandle([[:space:](]|$)' "$TARGET_DIR" --include='*.kt' | wc -l)
+
+          if [ "$MAIN_COUNT" -ne 1 ]; then
+            echo "ERROR: Expected exactly one MainActivity declaration; found $MAIN_COUNT"
+            exit 1
+          fi
+
+          if [ "$CANDLE_COUNT" -ne 1 ]; then
+            echo "ERROR: Expected exactly one MarketCandle declaration; found $CANDLE_COUNT"
+            exit 1
+          fi
+
+          if [ -f "$TARGET_DIR/MainActivity-updated.kt" ]; then
+            echo "ERROR: Stale MainActivity-updated.kt still exists"
+            exit 1
+          fi
+
+          echo "Kotlin source validation passed."
 
       - name: Configure Android Manifest
         run: |
