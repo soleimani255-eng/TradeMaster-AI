@@ -1,0 +1,31 @@
+name: Validate TradeMaster AI Gateway
+
+on:
+  push:
+    branches:
+      - feature/ai-opportunity-intelligence
+    paths:
+      - "ai-backend/**"
+      - ".github/workflows/ai-gateway-check.yml"
+  pull_request:
+    paths:
+      - "ai-backend/**"
+      - ".github/workflows/ai-gateway-check.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check JavaScript syntax
+        run: node --check ai-backend/server.js
+      - name: Validate package metadata
+        run: node -e "const p=require('./ai-backend/package.json'); if(!p.dependencies.express || !p.dependencies['firebase-admin']) process.exit(1); console.log('Gateway package metadata is valid.')"
