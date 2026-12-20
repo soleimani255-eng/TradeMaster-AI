@@ -4,16 +4,16 @@ import { getAppCheck } from "firebase-admin/app-check";
 import rateLimit from "express-rate-limit";
 
 const PORT = Number(process.env.PORT || 8080);
-const AI_PROVIDER = (process.env.AI_PROVIDER || "gemini").toLowerCase();
+const AI_PROVIDER = (process.env.AI_PROVIDER || "disabled").toLowerCase();
 const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 const OPENAI_MODEL = process.env.OPENAI_MODEL || "gpt-4o-mini";
-const ACTIVE_MODEL = AI_PROVIDER === "gemini" ? GEMINI_MODEL : OPENAI_MODEL;
+const ACTIVE_MODEL = AI_PROVIDER === "gemini" ? GEMINI_MODEL : AI_PROVIDER === "openai" ? OPENAI_MODEL : null;
 const MAX_BODY_BYTES = 32 * 1024;
-const DEFAULT_RATE_LIMIT = AI_PROVIDER === "gemini" ? 5 : 12;
+const DEFAULT_RATE_LIMIT = AI_PROVIDER === "openai" ? 3 : 5;
 const RATE_LIMIT_PER_MINUTE = Number(process.env.AI_RATE_LIMIT_PER_MINUTE || DEFAULT_RATE_LIMIT);
 
-if (!["gemini", "openai"].includes(AI_PROVIDER)) {
-  throw new Error("AI_PROVIDER must be either gemini or openai.");
+if (!["disabled", "gemini", "openai"].includes(AI_PROVIDER)) {
+  throw new Error("AI_PROVIDER must be disabled, gemini, or openai.");
 }
 if (!Number.isInteger(RATE_LIMIT_PER_MINUTE) || RATE_LIMIT_PER_MINUTE < 1 || RATE_LIMIT_PER_MINUTE > 60) {
   throw new Error("AI_RATE_LIMIT_PER_MINUTE must be an integer from 1 to 60.");
@@ -230,6 +230,9 @@ app.get("/health", (_req, res) => {
 });
 
 app.post("/v1/analyze", limiter, verifyAppCheck, async (req, res) => {
+  if (AI_PROVIDER === "disabled") {
+    return res.status(503).json({ error: "تحلیل هوش مصنوعی ابری فعلاً غیرفعال است؛ از تحلیل الگوریتمی برنامه استفاده کنید." });
+  }
   if (!validateSnapshot(req.body)) {
     return res.status(400).json({ error: "ساختار اطلاعات تحلیل معتبر نیست." });
   }
