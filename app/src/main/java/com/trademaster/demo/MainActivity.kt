@@ -492,8 +492,8 @@ class MainActivity : Activity() {
         setupScreen("مدیریت ریسک")
 
         addCard(
-            "ماشین‌حساب مدیریت ریسک",
-            "اطلاعات معامله را وارد کنید تا حجم پیشنهادی محاسبه شود."
+            "ماشین‌حساب هوشمند مدیریت ریسک",
+            "حجم معامله، مبلغ ریسک، ارزش موقعیت و نسبت سود به زیان را محاسبه کنید."
         )
 
         val capitalInput = addNumberInput(
@@ -516,6 +516,11 @@ class MainActivity : Activity() {
             "95"
         )
 
+        val targetInput = addNumberInput(
+            "قیمت حد سود",
+            "110"
+        )
+
         val resultView = TextView(this).apply {
             textSize = 15f
             setTextColor(Color.rgb(25, 45, 70))
@@ -524,66 +529,55 @@ class MainActivity : Activity() {
 
         content.addView(resultView)
 
-        addActionButton("محاسبه حجم معامله") {
+        addActionButton("محاسبه مدیریت ریسک") {
 
-            val capital =
-                capitalInput.text.toString().toDoubleOrNull()
+            val capital = capitalInput.text.toString().toDoubleOrNull()
+            val riskPercent = riskInput.text.toString().toDoubleOrNull()
+            val entry = entryInput.text.toString().toDoubleOrNull()
+            val stop = stopInput.text.toString().toDoubleOrNull()
+            val target = targetInput.text.toString().toDoubleOrNull()
 
-            val riskPercent =
-                riskInput.text.toString().toDoubleOrNull()
-
-            val entry =
-                entryInput.text.toString().toDoubleOrNull()
-
-            val stop =
-                stopInput.text.toString().toDoubleOrNull()
-
-            if (
-                capital == null ||
-                riskPercent == null ||
-                entry == null ||
-                stop == null ||
-                capital <= 0 ||
-                riskPercent <= 0 ||
-                riskPercent > 100 ||
-                entry <= 0 ||
-                stop <= 0 ||
-                entry == stop
-            ) {
-
-                resultView.text =
-                    "لطفاً مقادیر معتبر وارد کنید."
-
-            } else {
-
-                val riskAmount =
-                    capital * riskPercent / 100.0
-
-                val distance =
-                    abs(entry - stop)
-
-                val quantity =
-                    riskAmount / distance
-
-                val positionValue =
-                    quantity * entry
-
-                val investedPercent =
-                    positionValue / capital * 100.0
-
-                resultView.text =
-                    "مبلغ ریسک مجاز: ${formatNumber(riskAmount)}\n\n" +
-                    "فاصله ورود تا حد ضرر: ${formatNumber(distance)}\n\n" +
-                    "حجم پیشنهادی: ${formatQuantity(quantity)}\n\n" +
-                    "ارزش کل معامله: ${formatNumber(positionValue)}\n\n" +
-                    "درصد سرمایه درگیر: ${formatNumber(investedPercent)}٪"
-
-                if (positionValue > capital) {
-                    addWarning(
-                        "هشدار: ارزش معامله از سرمایه حساب بیشتر است."
-                    )
-                }
+            if (capital == null || riskPercent == null ||
+                entry == null || stop == null || target == null) {
+                resultView.text = "لطفاً همه مقادیر را به‌درستی وارد کنید."
+                return@addActionButton
             }
+
+            val calculation = RiskManager.calculate(
+                capital = capital,
+                riskPercent = riskPercent,
+                entryPrice = entry,
+                stopLoss = stop,
+                takeProfit = target
+            )
+
+            if (calculation == null) {
+                resultView.text =
+                    "مقادیر معتبر نیستند. حد ضرر و حد سود باید در جهت درست معامله قرار بگیرند؛ " +
+                    "برای خرید: حد ضرر پایین‌تر و حد سود بالاتر از ورود، و برای فروش برعکس."
+                return@addActionButton
+            }
+
+            val direction = if (calculation.type == TradeType.BUY) "خرید" else "فروش"
+            val warnings = mutableListOf<String>()
+
+            if (calculation.positionValue > capital) {
+                warnings.add("ارزش موقعیت از سرمایه حساب بیشتر است؛ استفاده از اهرم یا معامله اسپات را بررسی کنید.")
+            }
+            if (calculation.rewardRiskRatio < 1.5) {
+                warnings.add("نسبت سود به زیان کمتر از ۱٫۵ است؛ کیفیت این موقعیت را دوباره بررسی کنید.")
+            }
+
+            resultView.text =
+                "جهت معامله: $direction\n\n" +
+                "مبلغ ریسک مجاز: ${formatNumber(calculation.riskAmount)}\n\n" +
+                "ریسک هر واحد: ${formatNumber(calculation.riskPerUnit)}\n\n" +
+                "حجم پیشنهادی: ${formatQuantity(calculation.quantity)}\n\n" +
+                "ارزش کل موقعیت: ${formatNumber(calculation.positionValue)}\n\n" +
+                "درصد سرمایه درگیر: ${formatNumber(calculation.capitalUsagePercent)}٪\n\n" +
+                "سود احتمالی تا حد سود: ${formatNumber(calculation.potentialProfit)}\n\n" +
+                "نسبت سود به زیان: ۱ به ${formatNumber(calculation.rewardRiskRatio)}" +
+                if (warnings.isNotEmpty()) "\n\nهشدارها:\n• " + warnings.joinToString("\n• ") else ""
         }
 
         addActionButton("پاک کردن ورودی‌ها") {
@@ -591,12 +585,14 @@ class MainActivity : Activity() {
             riskInput.setText("")
             entryInput.setText("")
             stopInput.setText("")
+            targetInput.setText("")
             resultView.text = ""
         }
 
         addWarning(
-            "این محاسبه آموزشی است و کارمزد، اهرم، " +
-                "ارزش قرارداد و لغزش قیمت را لحاظ نمی‌کند."
+            "محاسبه بر اساس فاصله قیمت ورود تا حد ضرر انجام می‌شود و کارمزد، " +
+                "لغزش قیمت، ارزش قرارداد و محدودیت صرافی را لحاظ نمی‌کند. " +
+                "این ابزار سفارش واقعی ثبت نمی‌کند."
         )
 
         addActionButton("بازگشت به صفحه اصلی") {
