@@ -148,11 +148,9 @@ object CryptoTechnicalIndicators {
         var lastMinusDi = 0.0
 
         for (i in period until tr.size) {
-            if (i > period) {
-                smoothedTr = smoothedTr - smoothedTr / period + tr[i]
-                smoothedPlus = smoothedPlus - smoothedPlus / period + plusDm[i]
-                smoothedMinus = smoothedMinus - smoothedMinus / period + minusDm[i]
-            }
+            smoothedTr = smoothedTr - smoothedTr / period + tr[i]
+            smoothedPlus = smoothedPlus - smoothedPlus / period + plusDm[i]
+            smoothedMinus = smoothedMinus - smoothedMinus / period + minusDm[i]
             if (smoothedTr <= 0.0) continue
             lastPlusDi = 100.0 * smoothedPlus / smoothedTr
             lastMinusDi = 100.0 * smoothedMinus / smoothedTr
