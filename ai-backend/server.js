@@ -60,7 +60,7 @@ const responseSchema = {
 function validateSnapshot(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   if (!["crypto", "iran_stock"].includes(value.market_type)) return false;
-  if (typeof value.symbol !== "string" || !/^[\\p{L}\\p{N}._-]{1,24}$/u.test(value.symbol)) return false;
+  if (typeof value.symbol !== "string" || !/^[\p{L}\p{N}._-]{1,24}$/u.test(value.symbol)) return false;
   if (typeof value.timeframe !== "string" || value.timeframe.length > 12) return false;
   if (!["BUY", "SELL", "HOLD"].includes(value.base_signal)) return false;
   if (!Number.isInteger(value.base_score) || value.base_score < 0 || value.base_score > 100) return false;
