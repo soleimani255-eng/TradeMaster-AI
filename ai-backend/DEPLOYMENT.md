@@ -6,13 +6,17 @@ This document is preparation only. No Cloud Run service, API key, billing accoun
 
 The gateway defaults to `AI_PROVIDER=disabled`. The app's algorithmic scanner continues to operate and no model API is called.
 
+## Free-tier option: GroqCloud
+
+Groq offers a Free tier with model-specific rate limits. For a test deployment, use `AI_PROVIDER=groq`, `GROQ_MODEL=openai/gpt-oss-20b`, and store `GROQ_API_KEY` in Secret Manager. The account must remain on the Free plan. Check current account limits and confirm the provider's current terms and eligibility for the intended EEA app distribution. Do not upgrade or attach paid billing without explicit approval. Free quotas can change and can be exhausted.
+
 ## Before any deployment
 
-1. Confirm whether Cloud Run hosting costs are acceptable; a disabled model provider does not make hosting automatically free.
+1. Confirm whether Cloud Run hosting costs are acceptable; a free model tier does not make hosting automatically free.
 2. Keep the provider disabled for initial infrastructure checks.
 3. Configure a dedicated Cloud Run service account and Firebase App Check verification permissions.
 4. Keep Firebase App Check enforcement disabled until a released app has been verified.
-5. Do not create or upload provider keys until the user explicitly approves a paid provider.
+5. Do not create or upload provider keys until the user completes provider account setup.
 
 ## Paid provider activation — explicit approval only
 
@@ -24,7 +28,7 @@ Never commit service-account credentials or provider keys. Configure spending li
 
 ## Safety checks
 
-- `GET /health` reports `provider: disabled` before any paid provider is enabled.
+- `GET /health` reports `provider: disabled` before a provider is enabled.
 - `POST /v1/analyze` returns a controlled 503 while disabled.
 - Invalid/missing Firebase App Check tokens are rejected.
 - There is no automatic fallback to OpenAI or another billable provider.
