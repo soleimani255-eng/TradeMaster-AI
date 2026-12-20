@@ -1,6 +1,8 @@
 package com.trademaster.demo
 
 import android.app.Activity
+import android.Manifest
+import android.content.pm.PackageManager
 import android.app.AlertDialog
 import android.os.Bundle
 import android.os.Build
@@ -225,6 +227,10 @@ class MainActivity : Activity() {
             showOpportunities()
         }
 
+        addActionButton("پایش پس‌زمینه و اعلان‌ها") {
+            showBackgroundMonitoring()
+        }
+
         addActionButton("تحلیل و دریافت سیگنال") {
             showSignals()
         }
@@ -249,6 +255,40 @@ class MainActivity : Activity() {
             "نمودار نمونه است. اطلاعات واقعی بازار " +
                 "از صفحه بازار رمزارزها دریافت می‌شود."
         )
+    }
+
+
+    private fun showBackgroundMonitoring() {
+        setupScreen("پایش پس‌زمینه")
+        val enabled = BackgroundOpportunityScheduler.isScheduled(this)
+        addCard("وضعیت پایش پس‌زمینه", if (enabled) "فعال؛ بررسی دوره‌ای با حداقل فاصله تقریبی ۱۵ دقیقه" else "غیرفعال")
+        addWarning("اندروید زمان اجرای کارهای پس‌زمینه را مدیریت می‌کند و زمان دقیق تضمین‌شده نیست. حداقل فاصله دوره‌ای ۱۵ دقیقه است. فقط سیگنال‌هایی اعلان می‌شوند که تحلیل چندتایم‌فریمی و تحلیل مستقل یک‌ساعته هر دو آن‌ها را تأیید کنند. هیچ سفارشی ثبت نمی‌شود.")
+        if (enabled) {
+            addActionButton("توقف پایش پس‌زمینه") {
+                BackgroundOpportunityScheduler.cancel(this)
+                showBackgroundMonitoring()
+            }
+        } else {
+            addActionButton("فعال‌سازی پایش و اعلان‌ها") {
+                if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 4101)
+                } else {
+                    BackgroundOpportunityScheduler.schedule(this)
+                    showBackgroundMonitoring()
+                }
+            }
+        }
+        addActionButton("بازگشت به صفحه اصلی") { showHome() }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 4101) {
+            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                BackgroundOpportunityScheduler.schedule(this)
+            }
+            showBackgroundMonitoring()
+        }
     }
 
     private fun showTrades() {
