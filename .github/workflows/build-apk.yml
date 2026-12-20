@@ -12,6 +12,7 @@ on:
       - fix/instant-splash-transition
       - feature/live-signal-screen
       - fix/confirmed-scanner-clean-merge
+      - feature/risk-manager-module
 
 permissions:
   contents: read
