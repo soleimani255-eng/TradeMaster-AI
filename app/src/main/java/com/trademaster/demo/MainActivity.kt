@@ -1356,7 +1356,9 @@ class MainActivity : Activity() {
                         "قیمت: ${formatPrice(item.latestPrice)} USDT\n" +
                         "میانگین SMA20: ${formatPrice(item.sma20)} | SMA50: ${formatPrice(item.sma50)}\n" +
                         "RSI: ${String.format(Locale.US, "%.2f", item.rsi)} | " +
-                        "MACD: ${String.format(Locale.US, "%.6f", item.macd)}"
+                        "MACD: ${String.format(Locale.US, "%.6f", item.macd)}\\n" +
+                        "ADX: ${String.format(Locale.US, "%.2f", item.adx)} | " +
+                        "ATR: ${String.format(Locale.US, "%.2f", item.atrPercent)}٪"
                 }
 
                 val reasonsText = if (analysis.reasons.isEmpty()) {
