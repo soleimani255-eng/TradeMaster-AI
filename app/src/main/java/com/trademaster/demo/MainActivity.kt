@@ -227,6 +227,10 @@ class MainActivity : Activity() {
             showOpportunities()
         }
 
+        addActionButton("آزمایش استراتژی و بک‌تست") {
+            showBacktest()
+        }
+
         addActionButton("پایش پس‌زمینه و اعلان‌ها") {
             showBackgroundMonitoring()
         }
@@ -309,6 +313,94 @@ class MainActivity : Activity() {
             }
             showBackgroundMonitoring()
         }
+    }
+
+    private fun showBacktest() {
+        setupScreen("آزمایش استراتژی رمزارزها")
+        addCard(
+            "بک‌تست تاریخی",
+            "استراتژی روی کندل‌های گذشته و بدون استفاده از اطلاعات آینده شبیه‌سازی می‌شود. " +
+                "کارمزد و لغزش قیمت نیز در محاسبات لحاظ می‌شوند."
+        )
+        addWarning(
+            "نتیجه بک‌تست تضمین‌کننده عملکرد آینده نیست. " +
+                "در صورت برخورد حد ضرر و حد سود در یک کندل، خروج محافظه‌کارانه در حد ضرر فرض می‌شود."
+        )
+        val status = TextView(this).apply {
+            text = "برای شروع، رمزارز و بازه زمانی را انتخاب کنید."
+            textSize = 15f
+            setTextColor(Color.rgb(25, 45, 70))
+            setPadding(16.dp(), 18.dp(), 16.dp(), 18.dp())
+            setBackgroundColor(Color.WHITE)
+        }
+        content.addView(status)
+
+        val symbols = listOf(
+            "بیت‌کوین (BTC)" to "BTCUSDT",
+            "اتریوم (ETH)" to "ETHUSDT",
+            "بایننس‌کوین (BNB)" to "BNBUSDT",
+            "سولانا (SOL)" to "SOLUSDT",
+            "ریپل (XRP)" to "XRPUSDT",
+            "کاردانو (ADA)" to "ADAUSDT",
+            "دوج‌کوین (DOGE)" to "DOGEUSDT",
+            "چین‌لینک (LINK)" to "LINKUSDT",
+            "آوالانچ (AVAX)" to "AVAXUSDT",
+            "لایت‌کوین (LTC)" to "LTCUSDT"
+        )
+        val intervals = arrayOf("15m", "1h", "4h", "1d")
+
+        addActionButton("انتخاب رمزارز و اجرای بک‌تست") {
+            AlertDialog.Builder(this)
+                .setTitle("رمزارز موردنظر را انتخاب کنید")
+                .setItems(symbols.map { it.first }.toTypedArray()) { _, symbolIndex ->
+                    AlertDialog.Builder(this)
+                        .setTitle("بازه زمانی را انتخاب کنید")
+                        .setItems(intervals) { _, intervalIndex ->
+                            val selected = symbols[symbolIndex]
+                            val interval = intervals[intervalIndex]
+                            status.text = "${selected.first}\nدریافت ۵۰۰ کندل بازه $interval..."
+                            fetchMarketData(selected.second, interval, 500) { candles, error ->
+                                if (error != null || candles == null) {
+                                    status.text = "دریافت داده ناموفق بود.\n${error ?: "خطای نامشخص"}"
+                                    return@fetchMarketData
+                                }
+                                status.text = "داده دریافت شد؛ در حال اجرای بک‌تست..."
+                                Thread({
+                                    val result = CryptoBacktester.run(candles)
+                                    mainHandler.post {
+                                        if (result == null) {
+                                            status.text = "داده کافی یا معتبر برای بک‌تست وجود ندارد."
+                                            return@post
+                                        }
+                                        val pf = result.profitFactor?.let {
+                                            String.format(Locale.US, "%.2f", it)
+                                        } ?: if (result.netProfit > 0.0) "بدون زیان ثبت‌شده" else "—"
+                                        status.text = buildString {
+                                            append("نتیجه بک‌تست ${selected.first} | $interval\n\n")
+                                            append("سرمایه اولیه: ${formatPrice(result.initialCapital)}\n")
+                                            append("سرمایه نهایی: ${formatPrice(result.finalCapital)}\n")
+                                            append("سود/زیان خالص: ${formatPrice(result.netProfit)}\n")
+                                            append("بازده: ${String.format(Locale.US, "%.2f", result.returnPercent)}٪\n")
+                                            append("تعداد معاملات: ${result.totalTrades}\n")
+                                            append("معاملات سودده: ${result.winningTrades}\n")
+                                            append("معاملات زیان‌ده: ${result.losingTrades}\n")
+                                            append("درصد موفقیت: ${String.format(Locale.US, "%.2f", result.winRatePercent)}٪\n")
+                                            append("Profit Factor: $pf\n")
+                                            append("حداکثر افت سرمایه: ${String.format(Locale.US, "%.2f", result.maxDrawdownPercent)}٪\n")
+                                            append("میانگین سود/زیان هر معامله: ${formatPrice(result.averageTradeProfit)}\n")
+                                            append("میانگین R: ${String.format(Locale.US, "%.2f", result.averageRMultiple)}")
+                                        }
+                                    }
+                                }, "TradeMaster-Backtest").start()
+                            }
+                        }
+                        .setNegativeButton("انصراف", null)
+                        .show()
+                }
+                .setNegativeButton("انصراف", null)
+                .show()
+        }
+        addActionButton("بازگشت به صفحه اصلی") { showHome() }
     }
 
     private fun showTrades() {
