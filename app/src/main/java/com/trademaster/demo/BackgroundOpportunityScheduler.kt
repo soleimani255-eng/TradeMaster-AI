@@ -11,7 +11,7 @@ object BackgroundOpportunityScheduler {
     private const val INTERVAL_MS = 15 * 60 * 1000L
 
     fun isScheduled(context: Context): Boolean =
-        context.getSystemService(JobScheduler::class.java).getPendingJob(PERIODIC_ID) != null
+        context.getSystemService(JobScheduler::class.java).allPendingJobs.any { it.id == PERIODIC_ID }
 
     fun schedule(context: Context) {
         val scheduler = context.getSystemService(JobScheduler::class.java)
