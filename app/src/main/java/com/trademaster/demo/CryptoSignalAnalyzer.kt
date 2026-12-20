@@ -18,7 +18,8 @@ object CryptoSignalAnalyzer {
 
     fun analyze(
         symbol: String,
-        allCandles: List<MarketCandle>
+        allCandles: List<MarketCandle>,
+        requireFreshData: Boolean = true
     ): LiveCryptoAnalysis? {
         return try {
             val now = System.currentTimeMillis()
@@ -27,6 +28,9 @@ object CryptoSignalAnalyzer {
                 .sortedBy { it.openTime }
 
             if (candles.size < 55) return null
+            if (requireFreshData &&
+                System.currentTimeMillis() - candles.last().closeTime > 2 * 60 * 60 * 1000L
+            ) return null
             if (candles.any {
                     !it.open.isFinite() || !it.high.isFinite() ||
                     !it.low.isFinite() || !it.close.isFinite() ||
