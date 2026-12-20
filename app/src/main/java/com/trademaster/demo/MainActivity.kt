@@ -29,16 +29,6 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.max
 
-data class MarketCandle(
-    val openTime: Long,
-    val open: Double,
-    val high: Double,
-    val low: Double,
-    val close: Double,
-    val volume: Double,
-    val closeTime: Long
-)
-
 class MainActivity : Activity() {
 
     private val appVersion = "2.0"
