@@ -37,6 +37,8 @@ class MainActivity : Activity() {
 
     private val prefsName = "trademaster_history"
     private val historyKey = "signals"
+    private val aiPrefsName = "trademaster_ai_settings"
+    private val aiGatewayUrlKey = "gateway_url"
 
     private lateinit var content: LinearLayout
 
@@ -64,6 +66,8 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Install Play Integrity before any feature requests an App Check token.
+        TradeMasterFirebase.initialize(this)
         showHome()
     }
 
@@ -227,6 +231,10 @@ class MainActivity : Activity() {
             showOpportunities()
         }
 
+        addActionButton("تنظیمات هوش مصنوعی") {
+            showAiSettings()
+        }
+
         addActionButton("آزمایش استراتژی و بک‌تست") {
             showBacktest()
         }
@@ -259,6 +267,54 @@ class MainActivity : Activity() {
             "نمودار نمونه است. اطلاعات واقعی بازار " +
                 "از صفحه بازار رمزارزها دریافت می‌شود."
         )
+    }
+
+    private fun showAiSettings() {
+        setupScreen("تنظیمات هوش مصنوعی")
+        val prefs = getSharedPreferences(aiPrefsName, MODE_PRIVATE)
+        val currentUrl = prefs.getString(aiGatewayUrlKey, "").orEmpty()
+
+        addCard(
+            "حالت پیش‌فرض: رایگان",
+            "سرور ابتدا از ارائه‌دهنده رایگانِ انتخاب‌شده استفاده می‌کند. تغییر به سرویس پولی فقط با تغییر امن تنظیمات سرور و تأیید جداگانه انجام می‌شود؛ برنامه هرگز خودکار به سرویس پولی منتقل نمی‌شود."
+        )
+        addCard(
+            "حریم خصوصی و امنیت",
+            "کلیدهای سرویس AI داخل گوشی یا فایل APK ذخیره نمی‌شوند. ارتباط فقط از طریق HTTPS و با اعتبارسنجی Firebase App Check انجام می‌شود."
+        )
+
+        val urlInput = EditText(this).apply {
+            hint = "نشانی HTTPS سرور هوش مصنوعی"
+            setSingleLine(true)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            setText(currentUrl)
+            textSize = 14f
+        }
+        content.addView(urlInput)
+
+        addActionButton("ذخیره نشانی سرور") {
+            val value = urlInput.text.toString().trim().trimEnd('/')
+            if (value.isNotEmpty() &&
+                (!value.startsWith("https://") || value.length > 300)
+            ) {
+                addWarning("نشانی باید با https:// شروع شود و معتبر باشد.")
+                return@addActionButton
+            }
+            prefs.edit().putString(aiGatewayUrlKey, value).apply()
+            addCard(
+                "تنظیمات ذخیره شد",
+                if (value.isBlank()) {
+                    "اتصال AI غیرفعال است؛ موتور تحلیل الگوریتمی همچنان فعال می‌ماند."
+                } else {
+                    "نشانی ذخیره شد. بازبینی AI فقط برای دو فرصت برترِ تأییدشده و در اسکن دستی درخواست می‌شود."
+                }
+            )
+        }
+
+        addWarning(
+            "تا زمانی که سرور امن مستقر و نشانی آن تنظیم نشده باشد، تحلیل AI اجرا نمی‌شود. خالی‌گذاشتن نشانی، قابلیت AI را بدون اختلال در اسکن بازار غیرفعال نگه می‌دارد."
+        )
+        addActionButton("بازگشت به صفحه اصلی") { showHome() }
     }
 
     private fun showBackgroundMonitoring() {
@@ -1137,24 +1193,106 @@ class MainActivity : Activity() {
             "لایت‌کوین (LTC)" to "LTCUSDT"
         )
         val intervals = listOf("15m", "1h", "4h", "1d", "1w", "1M")
-        val candidates = mutableListOf<Triple<Boolean, Int, String>>()
+        data class OpportunityCandidate(
+            val confirmed: Boolean,
+            val score: Int,
+            val text: String,
+            val snapshot: AiMarketSnapshot?
+        )
+        val candidates = mutableListOf<OpportunityCandidate>()
         val skipped = mutableListOf<String>()
 
         fun finishScan() {
             if (thisScan != opportunityScanId) return
-            val heading = "نتیجه اسکن ${symbols.size} رمزارز | سبک: معاملات روزانه\n\n"
-            val body = if (candidates.isEmpty()) {
-                "در این اسکن فرصت تأییدشده‌ای پیدا نشد.\n" +
-                    "موارد بررسی‌نشده: ${skipped.size}\n" +
-                    "می‌توانید بعداً دوباره اسکن کنید."
-            } else {
-                candidates
-                    .sortedWith(compareByDescending<Triple<Boolean, Int, String>> { it.first }.thenByDescending { it.second })
-                    .map { it.third }
-                    .joinToString("\n\n────────────────────\n\n")
+            val ranked = candidates.sortedWith(
+                compareByDescending<OpportunityCandidate> { it.confirmed }
+                    .thenByDescending { it.score }
+            )
+            val reviews = mutableMapOf<String, String>()
+            val aiUrl = getSharedPreferences(aiPrefsName, MODE_PRIVATE)
+                .getString(aiGatewayUrlKey, "")?.trim().orEmpty()
+
+            fun renderResults() {
+                if (thisScan != opportunityScanId) return
+                val heading = "نتیجه اسکن ${symbols.size} رمزارز | سبک: معاملات روزانه\n\n"
+                val body = if (ranked.isEmpty()) {
+                    "در این اسکن فرصت تأییدشده‌ای پیدا نشد.\n" +
+                        "موارد بررسی‌نشده: ${skipped.size}\n" +
+                        "می‌توانید بعداً دوباره اسکن کنید."
+                } else {
+                    ranked.map { candidate ->
+                        candidate.text + (reviews[candidate.snapshot?.symbol.orEmpty()]?.let {
+                            "\n\n========== بررسی هوش مصنوعی ==========\n$it"
+                        } ?: "")
+                    }.joinToString("\n\n────────────────────\n\n")
+                }
+                statusView.text = heading + body +
+                    if (skipped.isNotEmpty()) "\n\nداده ناکافی/خطا برای: ${skipped.joinToString("، ")}" else ""
             }
-            statusView.text = heading + body +
-                if (skipped.isNotEmpty()) "\n\nداده ناکافی/خطا برای: ${skipped.joinToString("، ")}" else ""
+
+            renderResults()
+
+            // AI is a secondary reviewer. Automatic scans remain algorithm-only to avoid repeated API usage.
+            if (!automatic && aiUrl.startsWith("https://")) {
+                val eligible = ranked.filter {
+                    it.confirmed && it.score >= 65 && it.snapshot != null
+                }.take(2)
+
+                fun reviewNext(index: Int) {
+                    if (thisScan != opportunityScanId || index >= eligible.size) {
+                        renderResults()
+                        return
+                    }
+                    val candidate = eligible[index]
+                    val snapshot = candidate.snapshot ?: return reviewNext(index + 1)
+                    statusView.text = statusView.text.toString() +
+                        "\n\nدر حال دریافت بازبینی هوش مصنوعی برای ${snapshot.symbol}..."
+                    AiOpportunityService.analyze(
+                        aiUrl,
+                        snapshot,
+                        TradeMasterFirebase.tokenProvider
+                    ) { review, error ->
+                        if (thisScan != opportunityScanId) return@analyze
+                        val reviewText = if (review != null) {
+                            val direction = when (review.direction) {
+                                "bullish" -> "صعودی"
+                                "bearish" -> "نزولی"
+                                else -> "خنثی"
+                            }
+                            val priority = when (review.priority) {
+                                "high" -> "بالا"
+                                "medium" -> "متوسط"
+                                else -> "پایین"
+                            }
+                            buildString {
+                                append("جهت ارزیابی: $direction\n")
+                                append("امتیاز کیفی AI: ${review.strengthScore} از ۱۰۰\n")
+                                append("اولویت: $priority\n")
+                                append("جمع‌بندی: ${review.summary}")
+                                if (review.bullishFactors.isNotEmpty()) {
+                                    append("\nعوامل مثبت: ${review.bullishFactors.joinToString("؛ ")}")
+                                }
+                                if (review.bearishFactors.isNotEmpty()) {
+                                    append("\nعوامل منفی: ${review.bearishFactors.joinToString("؛ ")}")
+                                }
+                                if (review.riskFactors.isNotEmpty()) {
+                                    append("\nریسک‌ها: ${review.riskFactors.joinToString("؛ ")}")
+                                }
+                                if (review.invalidationConditions.isNotEmpty()) {
+                                    append("\nشرایط بی‌اعتبارشدن تحلیل: ${review.invalidationConditions.joinToString("؛ ")}")
+                                }
+                                append("\n\nاین امتیاز احتمال سود نیست و AI اجازه ارتقای سیگنال الگوریتمی ضعیف را ندارد.")
+                            }
+                        } else {
+                            "بازبینی AI در دسترس نیست: ${error ?: "خطای نامشخص"}\nتحلیل الگوریتمی بدون تغییر باقی مانده است."
+                        }
+                        reviews[snapshot.symbol] = reviewText
+                        renderResults()
+                        reviewNext(index + 1)
+                    }
+                }
+                reviewNext(0)
+            }
 
             if (autoMonitorEnabled) {
                 statusView.text = statusView.text.toString() +
@@ -1221,18 +1359,41 @@ class MainActivity : Activity() {
                                 (hourlyAnalysis?.result?.reasons?.take(2) ?: emptyList())
                             ).distinct().take(4).joinToString("؛ ")
                             .ifBlank { "تأیید کافی در دلایل تحلیل ثبت نشده است." }
+                        val baseSignal = when {
+                            confirmed && analysis.direction == TimeframeDirection.BULLISH -> "BUY"
+                            confirmed && analysis.direction == TimeframeDirection.BEARISH -> "SELL"
+                            else -> "HOLD"
+                        }
+                        val aiSnapshot = if (confirmed && combinedScore >= 65) {
+                            AiMarketSnapshot(
+                                marketType = "crypto",
+                                symbol = symbol,
+                                timeframe = "multi",
+                                baseSignal = baseSignal,
+                                baseScore = combinedScore,
+                                indicators = mapOf(
+                                    "multi_score" to analysis.score.toDouble(),
+                                    "hourly_score" to hourlyScore.toDouble(),
+                                    "agreement" to analysis.agreement.toDouble(),
+                                    "buy_score" to analysis.buyScore.toDouble(),
+                                    "sell_score" to analysis.sellScore.toDouble(),
+                                    "reference_price" to entryReference
+                                )
+                            )
+                        } else null
                         candidates.add(
-                            Triple(
-                                confirmed,
-                                combinedScore,
-                                "$displayName\n" +
-                                "وضعیت: $signal\n" +
-                                "امتیاز ترکیبی: $combinedScore از ۱۰۰\n" +
-                                "امتیاز چندتایم‌فریمی: ${analysis.score} | امتیاز یک‌ساعته: $hourlyScore\n" +
-                                "توافق تایم‌فریم‌ها: ${analysis.agreement}٪\n" +
-                                "امتیاز خرید: ${analysis.buyScore} | امتیاز فروش: ${analysis.sellScore}\n" +
-                                "قیمت مرجع آخرین کندل بسته‌شده یک‌ساعته: ${formatPrice(entryReference)} USDT\n" +
-                                "دلایل: $reasons"
+                            OpportunityCandidate(
+                                confirmed = confirmed,
+                                score = combinedScore,
+                                text = "$displayName\n" +
+                                    "وضعیت: $signal\n" +
+                                    "امتیاز ترکیبی: $combinedScore از ۱۰۰\n" +
+                                    "امتیاز چندتایم‌فریمی: ${analysis.score} | امتیاز یک‌ساعته: $hourlyScore\n" +
+                                    "توافق تایم‌فریم‌ها: ${analysis.agreement}٪\n" +
+                                    "امتیاز خرید: ${analysis.buyScore} | امتیاز فروش: ${analysis.sellScore}\n" +
+                                    "قیمت مرجع آخرین کندل بسته‌شده یک‌ساعته: ${formatPrice(entryReference)} USDT\n" +
+                                    "دلایل: $reasons",
+                                snapshot = aiSnapshot
                             )
                         )
                     }
