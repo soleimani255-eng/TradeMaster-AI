@@ -27,7 +27,13 @@ data class TimeframeResult(
     val adx: Double = 0.0,
     val plusDi: Double = 0.0,
     val minusDi: Double = 0.0,
-    val atrPercent: Double = 0.0
+    val atrPercent: Double = 0.0,
+    val ema20: Double = 0.0,
+    val ema50: Double = 0.0,
+    val bollingerUpper: Double = 0.0,
+    val bollingerLower: Double = 0.0,
+    val support: Double = 0.0,
+    val resistance: Double = 0.0
 )
 
 data class MultiTimeframeResult(
@@ -169,7 +175,13 @@ object MultiTimeframeAnalyzer {
             adx = technical.adx,
             plusDi = technical.plusDi,
             minusDi = technical.minusDi,
-            atrPercent = technical.atrPercent
+            atrPercent = technical.atrPercent,
+            ema20 = technical.ema20,
+            ema50 = technical.ema50,
+            bollingerUpper = technical.bollingerUpper,
+            bollingerLower = technical.bollingerLower,
+            support = technical.support,
+            resistance = technical.resistance
         )
     }
 
