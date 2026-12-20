@@ -127,7 +127,6 @@ class BackgroundOpportunityJobService : JobService() {
         val builder = if (Build.VERSION.SDK_INT >= 26) {
             Notification.Builder(this, channelId)
         } else {
-            @Suppress("DEPRECATION")
             Notification.Builder(this)
         }
         val notification = builder
