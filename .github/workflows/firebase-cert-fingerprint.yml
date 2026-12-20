@@ -42,4 +42,5 @@ jobs:
             echo
             echo "This is a public certificate fingerprint; the keystore and passwords were not printed."
           } >> "$GITHUB_STEP_SUMMARY"
+          echo "Certificate SHA-256 fingerprint: $FINGERPRINT"
           echo "Certificate SHA-256 fingerprint retrieved successfully."
