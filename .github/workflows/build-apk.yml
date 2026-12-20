@@ -1,5 +1,6 @@
 
 name: Build TradeMaster AI APK
+# Trigger rebuild after splash theme attribute fix
 
 on:
   workflow_dispatch:
