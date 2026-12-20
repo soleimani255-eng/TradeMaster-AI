@@ -1,0 +1,45 @@
+name: Read Android signing certificate fingerprint
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/ai-opportunity-intelligence
+    paths:
+      - ".github/workflows/firebase-cert-fingerprint.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  fingerprint:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Read signing certificate SHA-256
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ]; then
+            echo "Required signing secrets are unavailable."
+            exit 1
+          fi
+          KEYSTORE_FILE="$RUNNER_TEMP/trademaster-release.jks"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_FILE"
+          FINGERPRINT=$(keytool -list -v -keystore "$KEYSTORE_FILE" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" 2>/dev/null | awk -F': ' '/SHA256:/{print $2; exit}')
+          if [ -z "$FINGERPRINT" ]; then
+            echo "Could not read SHA-256 fingerprint."
+            exit 1
+          fi
+          {
+            echo "## Firebase App Check certificate"
+            echo
+            echo "Add this SHA-256 signing certificate fingerprint to the Android app in Firebase:"
+            echo
+            echo "`$FINGERPRINT`"
+            echo
+            echo "This is a public certificate fingerprint; the keystore and passwords were not printed."
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "Certificate SHA-256 fingerprint retrieved successfully."
