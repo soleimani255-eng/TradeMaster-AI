@@ -82,7 +82,8 @@ object CryptoBacktester {
             }
             val analysis = CryptoSignalAnalyzer.analyze(
                 "BACKTEST",
-                candles.subList(0, index + 1)
+                candles.subList(0, index + 1),
+                requireFreshData = false
             )
             if (analysis == null ||
                 analysis.result.score < minimumSignalScore ||
