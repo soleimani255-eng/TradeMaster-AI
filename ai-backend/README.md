@@ -1,30 +1,29 @@
-# TradeMaster AI — Multi-provider AI Gateway
+# TradeMaster AI — Secure multi-provider AI gateway
 
-This service is the secure server-side bridge between the Android app and an AI provider. The provider is selected on the server; the APK never contains provider credentials.
+This backend is an optional server-side bridge. The Android APK contains no provider credentials.
 
-## Provider modes
+## Default: free mode (no cloud AI charges)
 
-### Free-first mode (default)
+The production-safe default is:
 
-Set:
+- `AI_PROVIDER=disabled`
+- The app continues to use its deterministic market scanner and technical analysis.
+- No Gemini or OpenAI API is called and no model API charges can occur.
+- If the gateway is not deployed or AI is disabled, the app must continue to show algorithmic results normally.
 
-- `AI_PROVIDER=gemini`
-- `GEMINI_MODEL=gemini-3.5-flash-lite` (default)
-- `GEMINI_API_KEY` as a server secret
-- `AI_RATE_LIMIT_PER_MINUTE=5` (default for Gemini)
+There is currently no approved, verified free generative-AI API configuration for distribution to users in the EEA. In particular, do not use the Gemini Developer API free tier for an API client made available to EEA users: Google's terms require paid services for that use. The Gemini option below is therefore paid-only for this deployment context.
 
-Gemini API projects may have a free tier, but eligibility and quotas are determined by Google and are not guaranteed for every account or project. Check the project's AI Studio usage and rate-limit pages before enabling live traffic. Free-tier data handling may differ from paid-tier handling; review Google's current terms before sending any data.
+## Optional paid AI modes (explicit approval required)
 
-### Paid mode (only after explicit approval)
+### OpenAI
 
-Set:
+Set `AI_PROVIDER=openai`, `OPENAI_MODEL` and store `OPENAI_API_KEY` only in the hosting platform's secret manager. API billing is separate from ChatGPT subscriptions. Configure provider-side spending limits and conservative rate limits before enabling.
 
-- `AI_PROVIDER=openai`
-- `OPENAI_MODEL=gpt-4o-mini` (default)
-- `OPENAI_API_KEY` as a server secret
-- `AI_RATE_LIMIT_PER_MINUTE=12` (default for OpenAI)
+### Gemini paid tier
 
-Switching provider is a server configuration change. No Android APK change is required. The gateway does not automatically fall back from Gemini to OpenAI, so exhausting a free quota can never unexpectedly create paid API usage.
+Set `AI_PROVIDER=gemini`, `GEMINI_MODEL` and store `GEMINI_API_KEY` only in the hosting platform's secret manager. For EEA distribution/use, use a paid Google AI service with billing enabled and review the current terms.
+
+There is no automatic fallback between providers. The gateway never silently switches from free mode to a billable provider.
 
 ## Security model
 
@@ -32,42 +31,30 @@ Switching provider is a server configuration change. No Android APK change is re
 - Never put a provider key, service-account JSON, or reusable gateway secret in the Android APK, GitHub source, build arguments, or chat.
 - Every analysis request requires a valid Firebase App Check token in `X-Firebase-AppCheck`.
 - Optionally set `FIREBASE_APP_ID` to allow only the registered Android app.
-- Requests are size-limited and rate-limited.
+- Requests are size-limited, time-limited, and rate-limited.
 - For production, configure hosting maximum instances, request limits, provider quotas, and budget alerts.
 
-## Required configuration
+## Configuration
 
-Always required:
+Required for a deployed gateway:
 
-- `AI_PROVIDER`: `gemini` (default) or `openai`.
+- `AI_PROVIDER`: `disabled` (default), `openai`, or `gemini`.
 - `FIREBASE_PROJECT_ID`: Firebase project ID used by Firebase Admin SDK.
 - `FIREBASE_APP_ID`: optional exact Android Firebase App ID.
 - `AI_RATE_LIMIT_PER_MINUTE`: optional integer from 1 to 60.
 
-Provider-specific:
-
-- Gemini mode: `GEMINI_API_KEY`; optional `GEMINI_MODEL`.
-- OpenAI mode: `OPENAI_API_KEY`; optional `OPENAI_MODEL`.
-
-The Cloud Run service account must use Application Default Credentials and have permission to verify Firebase App Check. Do not upload a service-account JSON file to this repository.
+Provider-specific secrets are required only when that paid provider is explicitly enabled.
 
 ## Endpoints
 
 - `GET /health`: health check and active provider/model.
-- `POST /v1/analyze`: accepts a compact market snapshot and returns a structured AI review. Requires Firebase App Check.
+- `POST /v1/analyze`: accepts a compact market snapshot and returns a structured AI review. Requires Firebase App Check. Returns HTTP 503 while provider mode is disabled.
 
 The request contains market type, symbol, timeframe, deterministic scanner signal and score, and indicator evidence. The model must not invent price levels or override weak/neutral deterministic signals.
 
 ## Local development
 
-Use Node.js 22 or later. Set only the secrets for the provider selected by `AI_PROVIDER`, plus `FIREBASE_PROJECT_ID`, then run:
-
-```bash
-npm install
-AI_PROVIDER=gemini GEMINI_API_KEY=... FIREBASE_PROJECT_ID=... npm start
-```
-
-For local tests, use Firebase App Check debug tokens only in a private development environment. Never ship debug tokens in a release APK.
+Use Node.js 22 or later. For the default no-AI mode, set `AI_PROVIDER=disabled` and `FIREBASE_PROJECT_ID`. Paid provider testing requires a separately approved key stored outside source control.
 
 ## Safety and scope
 
