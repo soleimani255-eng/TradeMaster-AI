@@ -10,6 +10,7 @@ on:
       - fix/kotlin-source-duplicates
       - feature/premium-splash-screen
       - fix/instant-splash-transition
+      - feature/live-signal-screen
 
 permissions:
   contents: read
