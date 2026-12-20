@@ -117,12 +117,13 @@ object CryptoBacktester {
                 index++
                 continue
             }
-            val riskAmount = equity * riskPercent / 100.0
-            val quantity = minOf(riskAmount / riskPerUnit, equity / entry)
+            val riskBudget = equity * riskPercent / 100.0
+            val quantity = minOf(riskBudget / riskPerUnit, equity / entry)
             if (!quantity.isFinite() || quantity <= 0.0) {
                 index++
                 continue
             }
+            val riskAmount = riskPerUnit * quantity
 
             var exitRaw = 0.0
             var exitIndex = -1
@@ -131,8 +132,8 @@ object CryptoBacktester {
             for (futureIndex in (index + 1)..lastIndex) {
                 val candle = candles[futureIndex]
                 if (side == SignalType.BUY) {
-                    if (candle.low <= stop) {
-                        exitRaw = stop
+                    if (candle.open <= stop || candle.low <= stop) {
+                        exitRaw = if (candle.open <= stop) candle.open else stop
                         exitIndex = futureIndex
                         exitReason = "حد ضرر"
                         break
@@ -144,8 +145,8 @@ object CryptoBacktester {
                         break
                     }
                 } else {
-                    if (candle.high >= stop) {
-                        exitRaw = stop
+                    if (candle.open >= stop || candle.high >= stop) {
+                        exitRaw = if (candle.open >= stop) candle.open else stop
                         exitIndex = futureIndex
                         exitReason = "حد ضرر"
                         break
