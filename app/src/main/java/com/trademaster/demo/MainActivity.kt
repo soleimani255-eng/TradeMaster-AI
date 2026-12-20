@@ -416,6 +416,12 @@ class MainActivity : Activity() {
                                             append("حداکثر افت سرمایه: ${String.format(Locale.US, "%.2f", result.maxDrawdownPercent)}٪\n")
                                             append("میانگین سود/زیان هر معامله: ${formatPrice(result.averageTradeProfit)}\n")
                                             append("میانگین R: ${String.format(Locale.US, "%.2f", result.averageRMultiple)}")
+                                            append("\n\nآخرین معاملات:\n")
+                                            result.trades.takeLast(5).forEach { trade ->
+                                                val sideName = if (trade.side == SignalType.BUY) "خرید" else "فروش"
+                                                append("$sideName | ورود: ${formatPrice(trade.entryPrice)} | خروج: ${formatPrice(trade.exitPrice)}")
+                                                append(" | سود/زیان: ${formatPrice(trade.netProfit)} | ${trade.exitReason}\n")
+                                            }
                                         }
                                     }
                                 }, "TradeMaster-Backtest").start()
