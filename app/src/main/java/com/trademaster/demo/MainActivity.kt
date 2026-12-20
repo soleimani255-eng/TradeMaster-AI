@@ -1448,7 +1448,7 @@ class MainActivity : Activity() {
                     "هشدار: این تحلیل آموزشی و آزمایشی است؛ سفارش واقعی ثبت نمی‌شود."
             }
 
-            fetch24hTicker(symbol) { ticker, tickerError ->
+            CryptoMarketData.fetch24hTicker(symbol) { ticker, tickerError ->
                 if (thisRequest != requestId) return@fetch24hTicker
                 tickerSummary = if (ticker != null) {
                     val change = String.format(Locale.US, "%.2f", ticker.priceChangePercent)
