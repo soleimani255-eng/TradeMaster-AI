@@ -66,7 +66,7 @@ class BackgroundOpportunityJobService : JobService() {
             latch.countDown()
         }
         return try {
-            if (latch.await(45, TimeUnit.SECONDS)) data else null
+            if (latch.await(33, TimeUnit.SECONDS)) data else null
         } catch (_: InterruptedException) {
             Thread.currentThread().interrupt()
             null
@@ -74,7 +74,7 @@ class BackgroundOpportunityJobService : JobService() {
     }
 
     private fun scanMarket(jobId: Int) {
-        val executor = Executors.newFixedThreadPool(3)
+        val executor = Executors.newFixedThreadPool(6)
         try {
             val tasks = symbols.map { symbol ->
                 Callable {
