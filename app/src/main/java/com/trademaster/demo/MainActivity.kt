@@ -1577,11 +1577,6 @@ class MainActivity : Activity() {
                         errors.joinToString("\n")
                     return
                 }
-                if (analysis == null) {
-                    marketView.text = "$title\n$tickerSummary\nاطلاعات کافی برای تحلیل دریافت نشد."
-                    return
-                }
-
                 val signalText = when {
                     !analysis.signalAllowed -> "انتظار"
                     analysis.direction == TimeframeDirection.BULLISH -> "خرید آزمایشی"
