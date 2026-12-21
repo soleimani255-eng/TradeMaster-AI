@@ -54,7 +54,7 @@ class IranStockScreen(
         }
         container.addView(resultArea)
 
-        addText("فهرست پیگیری من", 17f, true)
+        addText("فهرست پیگیری من", 17f, true).tag = "iran-watchlist-heading"
         renderWatchlist()
 
         addButton("بازگشت به صفحه اصلی") { onBack() }
@@ -188,7 +188,9 @@ class IranStockScreen(
                 }
             }
         }
-        area.addView(list, (area.childCount - 1).coerceAtLeast(0))
+        val heading = area.findViewWithTag<TextView>("iran-watchlist-heading")
+        val insertAt = if (heading != null) area.indexOfChild(heading) + 1 else area.childCount
+        area.addView(list, insertAt)
     }
 
     private fun addText(
