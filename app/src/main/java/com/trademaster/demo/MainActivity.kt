@@ -74,6 +74,12 @@ class MainActivity : Activity() {
         showHome()
     }
 
+    @Deprecated("Deprecated in Android API; retained for document picker compatibility")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        MofidPortfolioImport.handleActivityResult(this, requestCode, resultCode, data)
+    }
+
     override fun onPause() {
         super.onPause()
         if (autoMonitorEnabled) {
