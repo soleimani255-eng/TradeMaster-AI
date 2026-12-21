@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "681651230655",
+    "project_id": "trademaster-ai-70308",
+    "storage_bucket": "trademaster-ai-70308.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:681651230655:android:9f38321172ad2601aa330a",
+        "android_client_info": {
+          "package_name": "com.trademaster.demo"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBVf7JMxgEzjNShNWvOd-t1XlbCqgHQKwM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

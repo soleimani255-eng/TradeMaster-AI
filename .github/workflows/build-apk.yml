@@ -13,6 +13,13 @@ on:
       - feature/live-signal-screen
       - fix/confirmed-scanner-clean-merge
       - feature/risk-manager-module
+      - feature/crypto-market-completion
+      - feature/ai-opportunity-intelligence
+      - integration/crypto-ai-cloudflare
+
+concurrency:
+  group: trademaster-apk-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -391,6 +398,28 @@ jobs:
           EOF
 
           echo "Stable signing configured."
+
+      - name: Configure Firebase App Check dependencies
+        run: |
+          set -e
+          cd "$PROJECT_DIR"
+
+          APP_GRADLE="app/build.gradle"
+          if [ ! -f "$APP_GRADLE" ]; then
+            echo "ERROR: app/build.gradle not found for Firebase dependencies"
+            exit 1
+          fi
+
+          cat >> "$APP_GRADLE" <<'EOF'
+
+          dependencies {
+              implementation platform("com.google.firebase:firebase-bom:34.18.0")
+              implementation "com.google.firebase:firebase-appcheck-playintegrity"
+          }
+          EOF
+
+          echo "Firebase App Check Play Integrity dependencies configured."
+          grep -q "firebase-appcheck-playintegrity" "$APP_GRADLE"
 
       - name: Build APK with automatic retry
         env:

@@ -1,6 +1,8 @@
 package com.trademaster.demo
 
 import android.app.Activity
+import android.Manifest
+import android.content.pm.PackageManager
 import android.app.AlertDialog
 import android.os.Bundle
 import android.os.Build
@@ -11,6 +13,9 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.text.InputType
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
 import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
@@ -31,10 +36,12 @@ import kotlin.math.max
 
 class MainActivity : Activity() {
 
-    private val appVersion = "2.0"
+    private val appVersion = "2.1"
 
     private val prefsName = "trademaster_history"
     private val historyKey = "signals"
+    private val aiPrefsName = "trademaster_ai_settings"
+    private val aiGatewayUrlKey = "gateway_url"
 
     private lateinit var content: LinearLayout
 
@@ -62,6 +69,8 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Install Play Integrity before any feature requests an App Check token.
+        TradeMasterFirebase.initialize(this)
         showHome()
     }
 
@@ -225,6 +234,18 @@ class MainActivity : Activity() {
             showOpportunities()
         }
 
+        addActionButton("تنظیمات هوش مصنوعی") {
+            showAiSettings()
+        }
+
+        addActionButton("آزمایش استراتژی و بک‌تست") {
+            showBacktest()
+        }
+
+        addActionButton("پایش پس‌زمینه و اعلان‌ها") {
+            showBackgroundMonitoring()
+        }
+
         addActionButton("تحلیل و دریافت سیگنال") {
             showSignals()
         }
@@ -249,6 +270,235 @@ class MainActivity : Activity() {
             "نمودار نمونه است. اطلاعات واقعی بازار " +
                 "از صفحه بازار رمزارزها دریافت می‌شود."
         )
+    }
+
+    private fun showAiSettings() {
+        setupScreen("تنظیمات هوش مصنوعی")
+        val prefs = getSharedPreferences(aiPrefsName, MODE_PRIVATE)
+        val currentUrl = prefs.getString(aiGatewayUrlKey, "").orEmpty()
+
+        addCard(
+            "انتخاب سرویس‌دهنده هوش مصنوعی",
+            "حالت رایگان: تحلیل الگوریتمی همیشه فعال است. امکان اتصال به سرویس ابری رایگان Groq نیز در معماری پیش‌بینی شده است؛ فعال‌سازی آن پس از آماده‌سازی حساب و کلید امن سرور انجام می‌شود. در آینده OpenAI به‌عنوان گزینه پولی قابل فعال‌سازی است؛ برنامه هرگز خودکار به سرویس پولی منتقل نمی‌شود."
+        )
+        addCard(
+            "حریم خصوصی و امنیت",
+            "کلیدهای سرویس AI داخل گوشی یا فایل APK ذخیره نمی‌شوند. ارتباط فقط از طریق HTTPS و با اعتبارسنجی Firebase App Check انجام می‌شود."
+        )
+
+        val urlInput = EditText(this).apply {
+            hint = "نشانی HTTPS سرور هوش مصنوعی"
+            setSingleLine(true)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            setText(currentUrl)
+            textSize = 14f
+        }
+        content.addView(urlInput)
+
+        addActionButton("ذخیره نشانی سرور") {
+            val value = urlInput.text.toString().trim().trimEnd('/')
+            if (value.isNotEmpty() &&
+                (!value.startsWith("https://") || value.length > 300)
+            ) {
+                addWarning("نشانی باید با https:// شروع شود و معتبر باشد.")
+                return@addActionButton
+            }
+            prefs.edit().putString(aiGatewayUrlKey, value).apply()
+            addCard(
+                "تنظیمات ذخیره شد",
+                if (value.isBlank()) {
+                    "اتصال AI غیرفعال است؛ موتور تحلیل الگوریتمی همچنان فعال می‌ماند."
+                } else {
+                    "نشانی ذخیره شد. بازبینی AI فقط برای دو فرصت برترِ تأییدشده و در اسکن دستی درخواست می‌شود."
+                }
+            )
+        }
+
+        addWarning(
+            "در حالت رایگان، موتور تحلیل الگوریتمی فعال می‌ماند و پس از راه‌اندازی امن درگاه می‌توان از سهمیه رایگان Groq استفاده کرد. تا زمانی که نشانی سرور تنظیم و سرویس فعال نشده باشد، هیچ درخواست ابری ارسال نمی‌شود. در صورت اتمام سهمیه، برنامه به تحلیل الگوریتمی ادامه می‌دهد و به سرویس پولی سوئیچ نمی‌کند."
+        )
+        addActionButton("بازگشت به صفحه اصلی") { showHome() }
+    }
+
+    private fun showBackgroundMonitoring() {
+        setupScreen("پایش پس‌زمینه")
+        val enabled = BackgroundOpportunityScheduler.isScheduled(this)
+        addCard(
+            "وضعیت پایش",
+            if (enabled) "فعال؛ زمان اجرا را اندروید مدیریت می‌کند." else "غیرفعال"
+        )
+        addWarning(
+            "پایش بازار در پس‌زمینه با اتصال اینترنت انجام می‌شود. " +
+                "حداقل فاصله دوره‌ای ۱۵ دقیقه است، اما زمان دقیق اجرا تضمین نمی‌شود. " +
+                "اعلان فقط برای سیگنال‌هایی ارسال می‌شود که تحلیل چندتایم‌فریمی " +
+                "و تحلیل مستقل یک‌ساعته هر دو آن‌ها را تأیید کنند. " +
+                "این قابلیت هیچ سفارشی ثبت یا اجرا نمی‌کند."
+        )
+        if (enabled) {
+            addActionButton("توقف پایش پس‌زمینه") {
+                BackgroundOpportunityScheduler.cancel(this)
+                showBackgroundMonitoring()
+            }
+        } else {
+            addActionButton("فعال‌سازی پایش و اعلان‌ها") {
+                if (Build.VERSION.SDK_INT >= 33 &&
+                    checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+                    PackageManager.PERMISSION_GRANTED
+                ) {
+                    requestPermissions(
+                        arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                        4101
+                    )
+                } else {
+                    BackgroundOpportunityScheduler.schedule(this)
+                    showBackgroundMonitoring()
+                }
+            }
+        }
+        addActionButton("بازگشت به صفحه اصلی") { showHome() }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 4101) {
+            if (grantResults.isNotEmpty() &&
+                grantResults[0] == PackageManager.PERMISSION_GRANTED
+            ) {
+                BackgroundOpportunityScheduler.schedule(this)
+            }
+            showBackgroundMonitoring()
+        }
+    }
+
+    private fun showBacktest() {
+        setupScreen("آزمایش استراتژی رمزارزها")
+        addCard(
+            "بک‌تست تاریخی",
+            "استراتژی روی کندل‌های گذشته و بدون استفاده از اطلاعات آینده شبیه‌سازی می‌شود. " +
+                "کارمزد و لغزش قیمت نیز در محاسبات لحاظ می‌شوند."
+        )
+        addCard(
+            "فرض‌های بک‌تست",
+            "کارمزد هر سمت: ۰٫۱٪ | لغزش هر سمت: ۰٫۰۵٪ | حداقل امتیاز سیگنال: ۶۵ | " +
+                "حداکثر نگهداری: ۴۸ کندل"
+        )
+        addWarning(
+            "نتیجه بک‌تست تضمین‌کننده عملکرد آینده نیست. در صورت برخورد حد ضرر و حد سود " +
+                "در یک کندل، خروج در حد ضرر فرض می‌شود. سیگنال فروش به‌صورت فروش استقراضی " +
+                "شبیه‌سازی می‌شود؛ کارمزد تأمین مالی و قواعد لیکوییدیشن صرافی در مدل نیست."
+        )
+        val capitalInput = EditText(this).apply {
+            hint = "سرمایه اولیه به USDT"
+            setText("10000")
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+            textSize = 15f
+        }
+        val riskInput = EditText(this).apply {
+            hint = "ریسک هر معامله (درصد)"
+            setText("1")
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+            textSize = 15f
+        }
+        content.addView(capitalInput)
+        content.addView(riskInput)
+
+        val status = TextView(this).apply {
+            text = "برای شروع، رمزارز و بازه زمانی را انتخاب کنید."
+            textSize = 15f
+            setTextColor(Color.rgb(25, 45, 70))
+            setPadding(16.dp(), 18.dp(), 16.dp(), 18.dp())
+            setBackgroundColor(Color.WHITE)
+        }
+        content.addView(status)
+
+        val symbols = listOf(
+            "بیت‌کوین (BTC)" to "BTCUSDT",
+            "اتریوم (ETH)" to "ETHUSDT",
+            "بایننس‌کوین (BNB)" to "BNBUSDT",
+            "سولانا (SOL)" to "SOLUSDT",
+            "ریپل (XRP)" to "XRPUSDT",
+            "کاردانو (ADA)" to "ADAUSDT",
+            "دوج‌کوین (DOGE)" to "DOGEUSDT",
+            "چین‌لینک (LINK)" to "LINKUSDT",
+            "آوالانچ (AVAX)" to "AVAXUSDT",
+            "لایت‌کوین (LTC)" to "LTCUSDT"
+        )
+        val intervals = arrayOf("15m", "1h", "4h", "1d")
+
+        addActionButton("انتخاب رمزارز و اجرای بک‌تست") {
+            AlertDialog.Builder(this)
+                .setTitle("رمزارز موردنظر را انتخاب کنید")
+                .setItems(symbols.map { it.first }.toTypedArray()) { _, symbolIndex ->
+                    AlertDialog.Builder(this)
+                        .setTitle("بازه زمانی را انتخاب کنید")
+                        .setItems(intervals) { _, intervalIndex ->
+                            val selected = symbols[symbolIndex]
+                            val interval = intervals[intervalIndex]
+                            val initialCapital = capitalInput.text.toString().toDoubleOrNull()
+                            val riskPercent = riskInput.text.toString().toDoubleOrNull()
+                            if (initialCapital == null || initialCapital <= 0.0 ||
+                                riskPercent == null || riskPercent <= 0.0 || riskPercent > 5.0
+                            ) {
+                                status.text = "سرمایه باید مثبت باشد و ریسک هر معامله بین صفر تا ۵ درصد قرار گیرد."
+                                return@setItems
+                            }
+                            status.text = "${selected.first}\nدریافت ۵۰۰ کندل بازه $interval..."
+                            fetchMarketData(selected.second, interval, 500) { candles, error ->
+                                if (error != null || candles == null) {
+                                    status.text = "دریافت داده ناموفق بود.\n${error ?: "خطای نامشخص"}"
+                                    return@fetchMarketData
+                                }
+                                status.text = "داده دریافت شد؛ در حال اجرای بک‌تست..."
+                                Thread({
+                                    val result = CryptoBacktester.run(
+                                        candles,
+                                        initialCapital = initialCapital,
+                                        riskPercent = riskPercent
+                                    )
+                                    mainHandler.post {
+                                        if (result == null) {
+                                            status.text = "داده کافی یا معتبر برای بک‌تست وجود ندارد."
+                                            return@post
+                                        }
+                                        val pf = result.profitFactor?.let {
+                                            String.format(Locale.US, "%.2f", it)
+                                        } ?: if (result.netProfit > 0.0) "بدون زیان ثبت‌شده" else "—"
+                                        status.text = buildString {
+                                            append("نتیجه بک‌تست ${selected.first} | $interval\n\n")
+                                            append("سرمایه اولیه: ${formatPrice(result.initialCapital)}\n")
+                                            append("سرمایه نهایی: ${formatPrice(result.finalCapital)}\n")
+                                            append("سود/زیان خالص: ${formatPrice(result.netProfit)}\n")
+                                            append("بازده: ${String.format(Locale.US, "%.2f", result.returnPercent)}٪\n")
+                                            append("تعداد معاملات: ${result.totalTrades}\n")
+                                            append("معاملات سودده: ${result.winningTrades}\n")
+                                            append("معاملات زیان‌ده: ${result.losingTrades}\n")
+                                            append("درصد موفقیت: ${String.format(Locale.US, "%.2f", result.winRatePercent)}٪\n")
+                                            append("Profit Factor: $pf\n")
+                                            append("حداکثر افت سرمایه: ${String.format(Locale.US, "%.2f", result.maxDrawdownPercent)}٪\n")
+                                            append("میانگین سود/زیان هر معامله: ${formatPrice(result.averageTradeProfit)}\n")
+                                            append("میانگین R: ${String.format(Locale.US, "%.2f", result.averageRMultiple)}")
+                                            append("\n\nآخرین معاملات:\n")
+                                            result.trades.takeLast(5).forEach { trade ->
+                                                val sideName = if (trade.side == SignalType.BUY) "خرید" else "فروش"
+                                                append("$sideName | ورود: ${formatPrice(trade.entryPrice)} | خروج: ${formatPrice(trade.exitPrice)}")
+                                                append(" | سود/زیان: ${formatPrice(trade.netProfit)} | ${trade.exitReason}\n")
+                                            }
+                                        }
+                                    }
+                                }, "TradeMaster-Backtest").start()
+                            }
+                        }
+                        .setNegativeButton("انصراف", null)
+                        .show()
+                }
+                .setNegativeButton("انصراف", null)
+                .show()
+        }
+        addActionButton("بازگشت به صفحه اصلی") { showHome() }
     }
 
     private fun showTrades() {
@@ -940,27 +1190,154 @@ class MainActivity : Activity() {
             "سولانا (SOL)" to "SOLUSDT",
             "ریپل (XRP)" to "XRPUSDT",
             "کاردانو (ADA)" to "ADAUSDT",
-            "دوج‌کوین (DOGE)" to "DOGEUSDT"
+            "دوج‌کوین (DOGE)" to "DOGEUSDT",
+            "چین‌لینک (LINK)" to "LINKUSDT",
+            "آوالانچ (AVAX)" to "AVAXUSDT",
+            "لایت‌کوین (LTC)" to "LTCUSDT"
         )
         val intervals = listOf("15m", "1h", "4h", "1d", "1w", "1M")
-        val candidates = mutableListOf<Triple<Boolean, Int, String>>()
+        data class OpportunityCandidate(
+            val confirmed: Boolean,
+            val direction: TimeframeDirection,
+            val score: Int,
+            val text: String,
+            val snapshot: AiMarketSnapshot?
+        )
+        val candidates = mutableListOf<OpportunityCandidate>()
         val skipped = mutableListOf<String>()
 
         fun finishScan() {
             if (thisScan != opportunityScanId) return
-            val heading = "نتیجه اسکن ${symbols.size} رمزارز | سبک: معاملات روزانه\n\n"
-            val body = if (candidates.isEmpty()) {
-                "در این اسکن فرصت تأییدشده‌ای پیدا نشد.\n" +
-                    "موارد بررسی‌نشده: ${skipped.size}\n" +
-                    "می‌توانید بعداً دوباره اسکن کنید."
-            } else {
-                candidates
-                    .sortedWith(compareByDescending<Triple<Boolean, Int, String>> { it.first }.thenByDescending { it.second })
-                    .map { it.third }
-                    .joinToString("\n\n────────────────────\n\n")
+            val ranked = candidates.sortedWith(
+                compareByDescending<OpportunityCandidate> { it.confirmed }
+                    .thenByDescending { it.score }
+            )
+            val reviews = mutableMapOf<String, String>()
+            val reviewColors = mutableMapOf<String, Int>()
+            val aiUrl = getSharedPreferences(aiPrefsName, MODE_PRIVATE)
+                .getString(aiGatewayUrlKey, "")?.trim().orEmpty()
+
+            fun renderResults() {
+                if (thisScan != opportunityScanId) return
+                val heading = "نتیجه اسکن ${symbols.size} رمزارز | سبک: معاملات روزانه\n\n"
+                val body: CharSequence = if (ranked.isEmpty()) {
+                    "در این اسکن فرصت تأییدشده‌ای پیدا نشد.\n" +
+                        "موارد بررسی‌نشده: ${skipped.size}\n" +
+                        "می‌توانید بعداً دوباره اسکن کنید."
+                } else {
+                    val formatted = SpannableStringBuilder()
+                    ranked.forEachIndexed { index, candidate ->
+                        if (index > 0) formatted.append("\n\n────────────────────\n\n")
+                        val start = formatted.length
+                        formatted.append(candidate.text)
+                        val candidateColor = when {
+                            candidate.confirmed &&
+                                candidate.direction == TimeframeDirection.BULLISH &&
+                                candidate.score >= 85 -> Color.rgb(0, 128, 64)
+                            candidate.confirmed &&
+                                candidate.direction == TimeframeDirection.BEARISH -> Color.rgb(190, 35, 45)
+                            candidate.direction == TimeframeDirection.NEUTRAL ||
+                                !candidate.confirmed -> Color.rgb(170, 125, 0)
+                            else -> Color.rgb(90, 90, 90)
+                        }
+                        formatted.setSpan(
+                            ForegroundColorSpan(candidateColor),
+                            start,
+                            formatted.length,
+                            Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                        )
+
+                        val symbol = candidate.snapshot?.symbol.orEmpty()
+                        val review = reviews[symbol]
+                        if (review != null) {
+                            formatted.append("\n\n========== بررسی هوش مصنوعی ==========\n")
+                            val reviewStart = formatted.length
+                            formatted.append(review)
+                            formatted.setSpan(
+                                ForegroundColorSpan(reviewColors[symbol] ?: Color.DKGRAY),
+                                reviewStart,
+                                formatted.length,
+                                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                            )
+                        }
+                    }
+                    formatted
+                }
+                statusView.text = SpannableStringBuilder(heading).append(body).append(
+                    if (skipped.isNotEmpty()) "\n\nداده ناکافی/خطا برای: ${skipped.joinToString("، ")}" else ""
+                )
             }
-            statusView.text = heading + body +
-                if (skipped.isNotEmpty()) "\n\nداده ناکافی/خطا برای: ${skipped.joinToString("، ")}" else ""
+
+            // AI is a secondary reviewer. Automatic scans remain algorithm-only to avoid repeated API usage.
+            if (!automatic && aiUrl.startsWith("https://")) {
+                val eligible = ranked.filter {
+                    it.confirmed && it.score >= 65 && it.snapshot != null
+                }.take(2)
+
+                fun reviewNext(index: Int) {
+                    if (thisScan != opportunityScanId || index >= eligible.size) {
+                        renderResults()
+                        return
+                    }
+                    val candidate = eligible[index]
+                    val snapshot = candidate.snapshot ?: return reviewNext(index + 1)
+                    statusView.text = statusView.text.toString() +
+                        "\n\nدر حال دریافت بازبینی هوش مصنوعی برای ${snapshot.symbol}..."
+                    AiOpportunityService.analyze(
+                        aiUrl,
+                        snapshot,
+                        TradeMasterFirebase.tokenProvider
+                    ) { review, error ->
+                        if (thisScan != opportunityScanId) return@analyze
+                        if (review != null) {
+                            reviewColors[snapshot.symbol] = when (review.direction) {
+                                "bullish" -> if (review.priority == "high") Color.rgb(0, 128, 64) else Color.rgb(170, 125, 0)
+                                "bearish" -> Color.rgb(190, 35, 45)
+                                else -> Color.rgb(170, 125, 0)
+                            }
+                        } else {
+                            reviewColors[snapshot.symbol] = Color.DKGRAY
+                        }
+                        val reviewText = if (review != null) {
+                            val direction = when (review.direction) {
+                                "bullish" -> "صعودی"
+                                "bearish" -> "نزولی"
+                                else -> "خنثی"
+                            }
+                            val priority = when (review.priority) {
+                                "high" -> "بالا"
+                                "medium" -> "متوسط"
+                                else -> "پایین"
+                            }
+                            buildString {
+                                append("جهت ارزیابی: $direction\n")
+                                append("امتیاز کیفی AI: ${review.strengthScore} از ۱۰۰\n")
+                                append("اولویت: $priority\n")
+                                append("جمع‌بندی: ${review.summary}")
+                                if (review.bullishFactors.isNotEmpty()) {
+                                    append("\nعوامل مثبت: ${review.bullishFactors.joinToString("؛ ")}")
+                                }
+                                if (review.bearishFactors.isNotEmpty()) {
+                                    append("\nعوامل منفی: ${review.bearishFactors.joinToString("؛ ")}")
+                                }
+                                if (review.riskFactors.isNotEmpty()) {
+                                    append("\nریسک‌ها: ${review.riskFactors.joinToString("؛ ")}")
+                                }
+                                if (review.invalidationConditions.isNotEmpty()) {
+                                    append("\nشرایط بی‌اعتبارشدن تحلیل: ${review.invalidationConditions.joinToString("؛ ")}")
+                                }
+                                append("\n\nاین امتیاز احتمال سود نیست و AI اجازه ارتقای سیگنال الگوریتمی ضعیف را ندارد.")
+                            }
+                        } else {
+                            "بازبینی AI در دسترس نیست: ${error ?: "خطای نامشخص"}\nتحلیل الگوریتمی بدون تغییر باقی مانده است."
+                        }
+                        reviews[snapshot.symbol] = reviewText
+                        renderResults()
+                        reviewNext(index + 1)
+                    }
+                }
+                reviewNext(0)
+            }
 
             if (autoMonitorEnabled) {
                 statusView.text = statusView.text.toString() +
@@ -1027,18 +1404,42 @@ class MainActivity : Activity() {
                                 (hourlyAnalysis?.result?.reasons?.take(2) ?: emptyList())
                             ).distinct().take(4).joinToString("؛ ")
                             .ifBlank { "تأیید کافی در دلایل تحلیل ثبت نشده است." }
+                        val baseSignal = when {
+                            confirmed && analysis.direction == TimeframeDirection.BULLISH -> "BUY"
+                            confirmed && analysis.direction == TimeframeDirection.BEARISH -> "SELL"
+                            else -> "HOLD"
+                        }
+                        val aiSnapshot = if (confirmed && combinedScore >= 65) {
+                            AiMarketSnapshot(
+                                marketType = "crypto",
+                                symbol = symbol,
+                                timeframe = "multi",
+                                baseSignal = baseSignal,
+                                baseScore = combinedScore,
+                                indicators = mapOf(
+                                    "multi_score" to analysis.score.toDouble(),
+                                    "hourly_score" to hourlyScore.toDouble(),
+                                    "agreement" to analysis.agreement.toDouble(),
+                                    "buy_score" to analysis.buyScore.toDouble(),
+                                    "sell_score" to analysis.sellScore.toDouble(),
+                                    "reference_price" to entryReference
+                                )
+                            )
+                        } else null
                         candidates.add(
-                            Triple(
-                                confirmed,
-                                combinedScore,
-                                "$displayName\n" +
-                                "وضعیت: $signal\n" +
-                                "امتیاز ترکیبی: $combinedScore از ۱۰۰\n" +
-                                "امتیاز چندتایم‌فریمی: ${analysis.score} | امتیاز یک‌ساعته: $hourlyScore\n" +
-                                "توافق تایم‌فریم‌ها: ${analysis.agreement}٪\n" +
-                                "امتیاز خرید: ${analysis.buyScore} | امتیاز فروش: ${analysis.sellScore}\n" +
-                                "قیمت مرجع آخرین کندل بسته‌شده یک‌ساعته: ${formatPrice(entryReference)} USDT\n" +
-                                "دلایل: $reasons"
+                            OpportunityCandidate(
+                                confirmed = confirmed,
+                                direction = analysis.direction,
+                                score = combinedScore,
+                                text = "$displayName\n" +
+                                    "وضعیت: $signal\n" +
+                                    "امتیاز ترکیبی: $combinedScore از ۱۰۰\n" +
+                                    "امتیاز چندتایم‌فریمی: ${analysis.score} | امتیاز یک‌ساعته: $hourlyScore\n" +
+                                    "توافق تایم‌فریم‌ها: ${analysis.agreement}٪\n" +
+                                    "امتیاز خرید: ${analysis.buyScore} | امتیاز فروش: ${analysis.sellScore}\n" +
+                                    "قیمت مرجع آخرین کندل بسته‌شده یک‌ساعته: ${formatPrice(entryReference)} USDT\n" +
+                                    "دلایل: $reasons",
+                                snapshot = aiSnapshot
                             )
                         )
                     }
@@ -1103,7 +1504,10 @@ class MainActivity : Activity() {
             "سولانا (SOL)" to "SOLUSDT",
             "ریپل (XRP)" to "XRPUSDT",
             "کاردانو (ADA)" to "ADAUSDT",
-            "دوج‌کوین (DOGE)" to "DOGEUSDT"
+            "دوج‌کوین (DOGE)" to "DOGEUSDT",
+            "چین‌لینک (LINK)" to "LINKUSDT",
+            "آوالانچ (AVAX)" to "AVAXUSDT",
+            "لایت‌کوین (LTC)" to "LTCUSDT"
         )
 
         var selectedSymbolIndex = 0
@@ -1156,19 +1560,20 @@ class MainActivity : Activity() {
             val marketData = mutableMapOf<String, List<MarketCandle>>()
             val errors = mutableListOf<String>()
             var completed = 0
+            var tickerSummary = "در حال دریافت آمار ۲۴ ساعته..."
 
             fun displayResult() {
                 if (thisRequest != requestId) return
 
                 if (errors.isNotEmpty()) {
-                    marketView.text = "$title\n\nتحلیل کامل انجام نشد؛ داده همه تایم‌فریم‌ها لازم است.\n" +
+                    marketView.text = "$title\n\n$tickerSummary\n\nتحلیل کامل انجام نشد؛ داده همه تایم‌فریم‌ها لازم است.\n" +
                         errors.joinToString("\n")
                     return
                 }
 
                 val analysis = MultiTimeframeAnalyzer.analyze(marketData, currentStyle)
                 if (analysis == null) {
-                    marketView.text = "$title\nاطلاعات کافی برای تحلیل دریافت نشد."
+                    marketView.text = "$title\n$tickerSummary\nاطلاعات کافی برای تحلیل دریافت نشد."
                     return
                 }
 
@@ -1204,7 +1609,12 @@ class MainActivity : Activity() {
                         "قیمت: ${formatPrice(item.latestPrice)} USDT\n" +
                         "میانگین SMA20: ${formatPrice(item.sma20)} | SMA50: ${formatPrice(item.sma50)}\n" +
                         "RSI: ${String.format(Locale.US, "%.2f", item.rsi)} | " +
-                        "MACD: ${String.format(Locale.US, "%.6f", item.macd)}"
+                        "MACD: ${String.format(Locale.US, "%.6f", item.macd)}\n" +
+                        "ADX: ${String.format(Locale.US, "%.2f", item.adx)} | " +
+                        "ATR: ${String.format(Locale.US, "%.2f", item.atrPercent)}٪\n" +
+                        "EMA20/EMA50: ${formatPrice(item.ema20)} / ${formatPrice(item.ema50)}\n" +
+                        "بولینگر بالا/پایین: ${formatPrice(item.bollingerUpper)} / ${formatPrice(item.bollingerLower)}\n" +
+                        "حمایت/مقاومت: ${formatPrice(item.support)} / ${formatPrice(item.resistance)}"
                 }
 
                 val reasonsText = if (analysis.reasons.isEmpty()) {
@@ -1226,9 +1636,9 @@ class MainActivity : Activity() {
                 }
 
                 marketView.text =
-                    "$title\n\n" +
+                    "$title\n\n$tickerSummary\n\n" +
                     "قیمت آخرین کندل یک‌ساعته: ${formatPrice(latestPrice)} USDT\n\n" +
-                    "========== جمع‌بندی نسخه ۱٫۸ ==========\n" +
+                    "========== جمع‌بندی تحلیل چندتایم‌فریمی ==========\n" +
                     "سبک معاملاتی: ${styleName(currentStyle)}\n" +
                     "جهت غالب بازار: ${directionName(analysis.direction)}\n" +
                     "نتیجه: $signalText\n" +
@@ -1248,6 +1658,19 @@ class MainActivity : Activity() {
                     "هشدار: این تحلیل آموزشی و آزمایشی است؛ سفارش واقعی ثبت نمی‌شود."
             }
 
+            CryptoMarketData.fetch24hTicker(symbol) { ticker, tickerError ->
+                if (thisRequest != requestId) return@fetch24hTicker
+                tickerSummary = if (ticker != null) {
+                    val change = String.format(Locale.US, "%.2f", ticker.priceChangePercent)
+                    "تغییر ۲۴ ساعته: $change٪ | بیشترین: ${formatPrice(ticker.highPrice)} USDT | " +
+                        "کمترین: ${formatPrice(ticker.lowPrice)} USDT | حجم: ${formatPrice(ticker.quoteVolume)} USDT"
+                } else {
+                    "آمار ۲۴ ساعته در دسترس نیست: ${tickerError ?: "خطای نامشخص"}"
+                }
+                completed++
+                if (completed == intervals.size + 1) displayResult()
+            }
+
             for (interval in intervals) {
                 fetchMarketData(symbol, interval, 100) { candles, error ->
                     if (thisRequest != requestId) return@fetchMarketData
@@ -1257,7 +1680,7 @@ class MainActivity : Activity() {
                         marketData[interval] = candles
                     }
                     completed++
-                    if (completed == intervals.size) displayResult()
+                    if (completed == intervals.size + 1) displayResult()
                 }
             }
         }
