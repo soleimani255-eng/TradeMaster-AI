@@ -44,7 +44,8 @@ data class IranPortfolioSummary(
     val holdingsValue: Double,
     val totalAssets: Double,
     val realizedPnl: Double,
-    val unrealizedPnl: Double
+    val unrealizedPnl: Double,
+    val holdings: List<IranPortfolioHolding>
 )
 
 object IranPortfolioManager {
@@ -77,7 +78,7 @@ object IranPortfolioManager {
                 )
             } catch (_: Exception) { }
         }
-        return result.sortedBy { it.timestamp }
+        return result.sortedBy { it.timestamp }.toMutableList()
     }
 
     private fun saveTransactions(context: Context, items: List<IranPortfolioTransaction>) {
@@ -100,6 +101,7 @@ object IranPortfolioManager {
     private fun readPrices(context: Context): JSONObject =
         try { JSONObject(prefs(context).getString(PRICES, "{}")) }
         catch (_: Exception) { JSONObject() }
+
 
     fun addTransaction(
         context: Context,
@@ -125,6 +127,7 @@ object IranPortfolioManager {
         val current = calculate(context, existing)
         val amount = if (action == IranPortfolioAction.DEPOSIT || action == IranPortfolioAction.WITHDRAW)
             price else quantity * price
+        if (!amount.isFinite() || !(amount + fee).isFinite()) return "مبلغ معامله خارج از محدوده معتبر است."
         if (action == IranPortfolioAction.BUY && amount + fee > current.cash + 0.000001) {
             return "موجودی نقدی کافی نیست. ابتدا واریز وجه را ثبت کنید."
         }
@@ -169,6 +172,11 @@ object IranPortfolioManager {
         calculate(context, readTransactions(context))
 
     fun transactionCount(context: Context): Int = readTransactions(context).size
+
+    fun hasUpdatedPrice(context: Context, symbol: String, assetType: IranAssetType): Boolean {
+        val key = "${assetType.name}:${symbol.trim().uppercase(Locale.ROOT)}"
+        return readPrices(context).has(key)
+    }
 
     private fun calculate(
         context: Context,
@@ -220,7 +228,7 @@ object IranPortfolioManager {
             marketValue += holding.marketValue
             unrealized += holding.unrealizedPnl
         }
-        return IranPortfolioSummary(cash, marketValue, cash + marketValue, realized, unrealized)
+        return IranPortfolioSummary(cash, marketValue, cash + marketValue, realized, unrealized, result)
     }
 }
 
@@ -247,6 +255,7 @@ class IranPortfolioScreen(
     }
 
     fun show() {
+        root.removeAllViews()
         val summary = IranPortfolioManager.summary(context)
         addText("خلاصه پرتفوی", 19f, true)
         addText("وجه نقد: ${IranStockMarketData.formatRial(summary.cash)} ریال\nارزش روز دارایی‌ها: ${IranStockMarketData.formatRial(summary.holdingsValue)} ریال\nارزش کل پرتفوی: ${IranStockMarketData.formatRial(summary.totalAssets)} ریال\nسود/زیان تحقق‌یافته: ${IranStockMarketData.formatRial(summary.realizedPnl)} ریال\nسود/زیان تحقق‌نیافته: ${IranStockMarketData.formatRial(summary.unrealizedPnl)} ریال")
@@ -255,7 +264,8 @@ class IranPortfolioScreen(
         if (holdings.isEmpty()) addText("هنوز دارایی یا معامله‌ای ثبت نشده است.")
         holdings.forEach { item ->
             val type = if (item.assetType == IranAssetType.STOCK) "سهام" else "صندوق"
-            addText("${item.symbol} | $type\nتعداد: ${item.quantity}\nمیانگین بهای تمام‌شده: ${IranStockMarketData.formatRial(item.averageCost)} ریال\nقیمت ثبت‌شده: ${IranStockMarketData.formatRial(item.lastPrice)} ریال\nارزش روز: ${IranStockMarketData.formatRial(item.marketValue)} ریال\nسود/زیان: ${IranStockMarketData.formatRial(item.unrealizedPnl)} ریال")
+            val priceLabel = if (IranPortfolioManager.hasUpdatedPrice(context, item.symbol, item.assetType)) "آخرین قیمت ثبت‌شده" else "قیمت مبنا (هنوز قیمت بازار ثبت نشده)"
+            addText("${item.symbol} | $type\nتعداد: ${item.quantity}\nمیانگین بهای تمام‌شده: ${IranStockMarketData.formatRial(item.averageCost)} ریال\n$priceLabel: ${IranStockMarketData.formatRial(item.lastPrice)} ریال\nارزش محاسباتی: ${IranStockMarketData.formatRial(item.marketValue)} ریال\nسود/زیان محاسباتی: ${IranStockMarketData.formatRial(item.unrealizedPnl)} ریال")
         }
         addText("ثبت رویدادهای پرتفوی", 18f, true)
         button("ثبت واریز وجه") { showCashDialog(IranPortfolioAction.DEPOSIT) }
@@ -355,7 +365,7 @@ class IranPortfolioScreen(
     private fun showResult(error: String?) {
         AlertDialog.Builder(context)
             .setMessage(error ?: "اطلاعات ثبت شد. برای مشاهده محاسبات، صفحه پرتفوی را دوباره باز کنید.")
-            .setPositiveButton("باشه", null)
+            .setPositiveButton("باشه") { _, _ -> if (error == null) show() }
             .show()
     }
 }
