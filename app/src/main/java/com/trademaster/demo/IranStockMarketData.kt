@@ -197,7 +197,7 @@ object IranStockMarketData {
             try {
                 require(insCode.matches(Regex("[0-9]{8,20}"))) { "شناسه نماد نامعتبر است." }
                 require(limit in 55..1000) { "تعداد داده تاریخی نامعتبر است." }
-                val root = JSONObject(request("/ClosingPrice/GetClosingPriceDailyList/$insCode/0"))
+                val root = JSONObject(request("/ClosingPrice/GetClosingPriceDailyList/$insCode/$limit"))
                 val items = root.array("closingPriceDaily")
                 if (items.length() < 55) {
                     throw IllegalStateException("برای تحلیل تکنیکال حداقل ۵۵ روز معاملاتی معتبر لازم است.")
