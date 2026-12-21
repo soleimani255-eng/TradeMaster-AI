@@ -1,6 +1,8 @@
 package com.trademaster.demo
 
 import android.app.Activity
+import android.Manifest
+import android.content.pm.PackageManager
 import android.app.AlertDialog
 import android.os.Bundle
 import android.os.Build
@@ -31,7 +33,7 @@ import kotlin.math.max
 
 class MainActivity : Activity() {
 
-    private val appVersion = "2.0"
+    private val appVersion = "2.1"
 
     private val prefsName = "trademaster_history"
     private val historyKey = "signals"
@@ -225,6 +227,14 @@ class MainActivity : Activity() {
             showOpportunities()
         }
 
+        addActionButton("آزمایش استراتژی و بک‌تست") {
+            showBacktest()
+        }
+
+        addActionButton("پایش پس‌زمینه و اعلان‌ها") {
+            showBackgroundMonitoring()
+        }
+
         addActionButton("تحلیل و دریافت سیگنال") {
             showSignals()
         }
@@ -249,6 +259,187 @@ class MainActivity : Activity() {
             "نمودار نمونه است. اطلاعات واقعی بازار " +
                 "از صفحه بازار رمزارزها دریافت می‌شود."
         )
+    }
+
+    private fun showBackgroundMonitoring() {
+        setupScreen("پایش پس‌زمینه")
+        val enabled = BackgroundOpportunityScheduler.isScheduled(this)
+        addCard(
+            "وضعیت پایش",
+            if (enabled) "فعال؛ زمان اجرا را اندروید مدیریت می‌کند." else "غیرفعال"
+        )
+        addWarning(
+            "پایش بازار در پس‌زمینه با اتصال اینترنت انجام می‌شود. " +
+                "حداقل فاصله دوره‌ای ۱۵ دقیقه است، اما زمان دقیق اجرا تضمین نمی‌شود. " +
+                "اعلان فقط برای سیگنال‌هایی ارسال می‌شود که تحلیل چندتایم‌فریمی " +
+                "و تحلیل مستقل یک‌ساعته هر دو آن‌ها را تأیید کنند. " +
+                "این قابلیت هیچ سفارشی ثبت یا اجرا نمی‌کند."
+        )
+        if (enabled) {
+            addActionButton("توقف پایش پس‌زمینه") {
+                BackgroundOpportunityScheduler.cancel(this)
+                showBackgroundMonitoring()
+            }
+        } else {
+            addActionButton("فعال‌سازی پایش و اعلان‌ها") {
+                if (Build.VERSION.SDK_INT >= 33 &&
+                    checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+                    PackageManager.PERMISSION_GRANTED
+                ) {
+                    requestPermissions(
+                        arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                        4101
+                    )
+                } else {
+                    BackgroundOpportunityScheduler.schedule(this)
+                    showBackgroundMonitoring()
+                }
+            }
+        }
+        addActionButton("بازگشت به صفحه اصلی") { showHome() }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 4101) {
+            if (grantResults.isNotEmpty() &&
+                grantResults[0] == PackageManager.PERMISSION_GRANTED
+            ) {
+                BackgroundOpportunityScheduler.schedule(this)
+            }
+            showBackgroundMonitoring()
+        }
+    }
+
+    private fun showBacktest() {
+        setupScreen("آزمایش استراتژی رمزارزها")
+        addCard(
+            "بک‌تست تاریخی",
+            "استراتژی روی کندل‌های گذشته و بدون استفاده از اطلاعات آینده شبیه‌سازی می‌شود. " +
+                "کارمزد و لغزش قیمت نیز در محاسبات لحاظ می‌شوند."
+        )
+        addCard(
+            "فرض‌های بک‌تست",
+            "کارمزد هر سمت: ۰٫۱٪ | لغزش هر سمت: ۰٫۰۵٪ | حداقل امتیاز سیگنال: ۶۵ | " +
+                "حداکثر نگهداری: ۴۸ کندل"
+        )
+        addWarning(
+            "نتیجه بک‌تست تضمین‌کننده عملکرد آینده نیست. در صورت برخورد حد ضرر و حد سود " +
+                "در یک کندل، خروج در حد ضرر فرض می‌شود. سیگنال فروش به‌صورت فروش استقراضی " +
+                "شبیه‌سازی می‌شود؛ کارمزد تأمین مالی و قواعد لیکوییدیشن صرافی در مدل نیست."
+        )
+        val capitalInput = EditText(this).apply {
+            hint = "سرمایه اولیه به USDT"
+            setText("10000")
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+            textSize = 15f
+        }
+        val riskInput = EditText(this).apply {
+            hint = "ریسک هر معامله (درصد)"
+            setText("1")
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+            textSize = 15f
+        }
+        content.addView(capitalInput)
+        content.addView(riskInput)
+
+        val status = TextView(this).apply {
+            text = "برای شروع، رمزارز و بازه زمانی را انتخاب کنید."
+            textSize = 15f
+            setTextColor(Color.rgb(25, 45, 70))
+            setPadding(16.dp(), 18.dp(), 16.dp(), 18.dp())
+            setBackgroundColor(Color.WHITE)
+        }
+        content.addView(status)
+
+        val symbols = listOf(
+            "بیت‌کوین (BTC)" to "BTCUSDT",
+            "اتریوم (ETH)" to "ETHUSDT",
+            "بایننس‌کوین (BNB)" to "BNBUSDT",
+            "سولانا (SOL)" to "SOLUSDT",
+            "ریپل (XRP)" to "XRPUSDT",
+            "کاردانو (ADA)" to "ADAUSDT",
+            "دوج‌کوین (DOGE)" to "DOGEUSDT",
+            "چین‌لینک (LINK)" to "LINKUSDT",
+            "آوالانچ (AVAX)" to "AVAXUSDT",
+            "لایت‌کوین (LTC)" to "LTCUSDT"
+        )
+        val intervals = arrayOf("15m", "1h", "4h", "1d")
+
+        addActionButton("انتخاب رمزارز و اجرای بک‌تست") {
+            AlertDialog.Builder(this)
+                .setTitle("رمزارز موردنظر را انتخاب کنید")
+                .setItems(symbols.map { it.first }.toTypedArray()) { _, symbolIndex ->
+                    AlertDialog.Builder(this)
+                        .setTitle("بازه زمانی را انتخاب کنید")
+                        .setItems(intervals) { _, intervalIndex ->
+                            val selected = symbols[symbolIndex]
+                            val interval = intervals[intervalIndex]
+                            val initialCapital = capitalInput.text.toString().toDoubleOrNull()
+                            val riskPercent = riskInput.text.toString().toDoubleOrNull()
+                            if (initialCapital == null || initialCapital <= 0.0 ||
+                                riskPercent == null || riskPercent <= 0.0 || riskPercent > 5.0
+                            ) {
+                                status.text = "سرمایه باید مثبت باشد و ریسک هر معامله بین صفر تا ۵ درصد قرار گیرد."
+                                return@setItems
+                            }
+                            status.text = "${selected.first}\nدریافت ۵۰۰ کندل بازه $interval..."
+                            fetchMarketData(selected.second, interval, 500) { candles, error ->
+                                if (error != null || candles == null) {
+                                    status.text = "دریافت داده ناموفق بود.\n${error ?: "خطای نامشخص"}"
+                                    return@fetchMarketData
+                                }
+                                status.text = "داده دریافت شد؛ در حال اجرای بک‌تست..."
+                                Thread({
+                                    val result = CryptoBacktester.run(
+                                        candles,
+                                        initialCapital = initialCapital,
+                                        riskPercent = riskPercent
+                                    )
+                                    mainHandler.post {
+                                        if (result == null) {
+                                            status.text = "داده کافی یا معتبر برای بک‌تست وجود ندارد."
+                                            return@post
+                                        }
+                                        val pf = result.profitFactor?.let {
+                                            String.format(Locale.US, "%.2f", it)
+                                        } ?: if (result.netProfit > 0.0) "بدون زیان ثبت‌شده" else "—"
+                                        status.text = buildString {
+                                            append("نتیجه بک‌تست ${selected.first} | $interval\n\n")
+                                            append("سرمایه اولیه: ${formatPrice(result.initialCapital)}\n")
+                                            append("سرمایه نهایی: ${formatPrice(result.finalCapital)}\n")
+                                            append("سود/زیان خالص: ${formatPrice(result.netProfit)}\n")
+                                            append("بازده: ${String.format(Locale.US, "%.2f", result.returnPercent)}٪\n")
+                                            append("تعداد معاملات: ${result.totalTrades}\n")
+                                            append("معاملات سودده: ${result.winningTrades}\n")
+                                            append("معاملات زیان‌ده: ${result.losingTrades}\n")
+                                            append("درصد موفقیت: ${String.format(Locale.US, "%.2f", result.winRatePercent)}٪\n")
+                                            append("Profit Factor: $pf\n")
+                                            append("حداکثر افت سرمایه: ${String.format(Locale.US, "%.2f", result.maxDrawdownPercent)}٪\n")
+                                            append("میانگین سود/زیان هر معامله: ${formatPrice(result.averageTradeProfit)}\n")
+                                            append("میانگین R: ${String.format(Locale.US, "%.2f", result.averageRMultiple)}")
+                                            append("\n\nآخرین معاملات:\n")
+                                            result.trades.takeLast(5).forEach { trade ->
+                                                val sideName = if (trade.side == SignalType.BUY) "خرید" else "فروش"
+                                                append("$sideName | ورود: ${formatPrice(trade.entryPrice)} | خروج: ${formatPrice(trade.exitPrice)}")
+                                                append(" | سود/زیان: ${formatPrice(trade.netProfit)} | ${trade.exitReason}\n")
+                                            }
+                                        }
+                                    }
+                                }, "TradeMaster-Backtest").start()
+                            }
+                        }
+                        .setNegativeButton("انصراف", null)
+                        .show()
+                }
+                .setNegativeButton("انصراف", null)
+                .show()
+        }
+        addActionButton("بازگشت به صفحه اصلی") { showHome() }
     }
 
     private fun showTrades() {
@@ -940,7 +1131,10 @@ class MainActivity : Activity() {
             "سولانا (SOL)" to "SOLUSDT",
             "ریپل (XRP)" to "XRPUSDT",
             "کاردانو (ADA)" to "ADAUSDT",
-            "دوج‌کوین (DOGE)" to "DOGEUSDT"
+            "دوج‌کوین (DOGE)" to "DOGEUSDT",
+            "چین‌لینک (LINK)" to "LINKUSDT",
+            "آوالانچ (AVAX)" to "AVAXUSDT",
+            "لایت‌کوین (LTC)" to "LTCUSDT"
         )
         val intervals = listOf("15m", "1h", "4h", "1d", "1w", "1M")
         val candidates = mutableListOf<Triple<Boolean, Int, String>>()
@@ -1103,7 +1297,10 @@ class MainActivity : Activity() {
             "سولانا (SOL)" to "SOLUSDT",
             "ریپل (XRP)" to "XRPUSDT",
             "کاردانو (ADA)" to "ADAUSDT",
-            "دوج‌کوین (DOGE)" to "DOGEUSDT"
+            "دوج‌کوین (DOGE)" to "DOGEUSDT",
+            "چین‌لینک (LINK)" to "LINKUSDT",
+            "آوالانچ (AVAX)" to "AVAXUSDT",
+            "لایت‌کوین (LTC)" to "LTCUSDT"
         )
 
         var selectedSymbolIndex = 0
@@ -1156,19 +1353,20 @@ class MainActivity : Activity() {
             val marketData = mutableMapOf<String, List<MarketCandle>>()
             val errors = mutableListOf<String>()
             var completed = 0
+            var tickerSummary = "در حال دریافت آمار ۲۴ ساعته..."
 
             fun displayResult() {
                 if (thisRequest != requestId) return
 
                 if (errors.isNotEmpty()) {
-                    marketView.text = "$title\n\nتحلیل کامل انجام نشد؛ داده همه تایم‌فریم‌ها لازم است.\n" +
+                    marketView.text = "$title\n\n$tickerSummary\n\nتحلیل کامل انجام نشد؛ داده همه تایم‌فریم‌ها لازم است.\n" +
                         errors.joinToString("\n")
                     return
                 }
 
                 val analysis = MultiTimeframeAnalyzer.analyze(marketData, currentStyle)
                 if (analysis == null) {
-                    marketView.text = "$title\nاطلاعات کافی برای تحلیل دریافت نشد."
+                    marketView.text = "$title\n$tickerSummary\nاطلاعات کافی برای تحلیل دریافت نشد."
                     return
                 }
 
@@ -1204,7 +1402,12 @@ class MainActivity : Activity() {
                         "قیمت: ${formatPrice(item.latestPrice)} USDT\n" +
                         "میانگین SMA20: ${formatPrice(item.sma20)} | SMA50: ${formatPrice(item.sma50)}\n" +
                         "RSI: ${String.format(Locale.US, "%.2f", item.rsi)} | " +
-                        "MACD: ${String.format(Locale.US, "%.6f", item.macd)}"
+                        "MACD: ${String.format(Locale.US, "%.6f", item.macd)}\n" +
+                        "ADX: ${String.format(Locale.US, "%.2f", item.adx)} | " +
+                        "ATR: ${String.format(Locale.US, "%.2f", item.atrPercent)}٪\n" +
+                        "EMA20/EMA50: ${formatPrice(item.ema20)} / ${formatPrice(item.ema50)}\n" +
+                        "بولینگر بالا/پایین: ${formatPrice(item.bollingerUpper)} / ${formatPrice(item.bollingerLower)}\n" +
+                        "حمایت/مقاومت: ${formatPrice(item.support)} / ${formatPrice(item.resistance)}"
                 }
 
                 val reasonsText = if (analysis.reasons.isEmpty()) {
@@ -1226,9 +1429,9 @@ class MainActivity : Activity() {
                 }
 
                 marketView.text =
-                    "$title\n\n" +
+                    "$title\n\n$tickerSummary\n\n" +
                     "قیمت آخرین کندل یک‌ساعته: ${formatPrice(latestPrice)} USDT\n\n" +
-                    "========== جمع‌بندی نسخه ۱٫۸ ==========\n" +
+                    "========== جمع‌بندی تحلیل چندتایم‌فریمی ==========\n" +
                     "سبک معاملاتی: ${styleName(currentStyle)}\n" +
                     "جهت غالب بازار: ${directionName(analysis.direction)}\n" +
                     "نتیجه: $signalText\n" +
@@ -1248,6 +1451,19 @@ class MainActivity : Activity() {
                     "هشدار: این تحلیل آموزشی و آزمایشی است؛ سفارش واقعی ثبت نمی‌شود."
             }
 
+            CryptoMarketData.fetch24hTicker(symbol) { ticker, tickerError ->
+                if (thisRequest != requestId) return@fetch24hTicker
+                tickerSummary = if (ticker != null) {
+                    val change = String.format(Locale.US, "%.2f", ticker.priceChangePercent)
+                    "تغییر ۲۴ ساعته: $change٪ | بیشترین: ${formatPrice(ticker.highPrice)} USDT | " +
+                        "کمترین: ${formatPrice(ticker.lowPrice)} USDT | حجم: ${formatPrice(ticker.quoteVolume)} USDT"
+                } else {
+                    "آمار ۲۴ ساعته در دسترس نیست: ${tickerError ?: "خطای نامشخص"}"
+                }
+                completed++
+                if (completed == intervals.size + 1) displayResult()
+            }
+
             for (interval in intervals) {
                 fetchMarketData(symbol, interval, 100) { candles, error ->
                     if (thisRequest != requestId) return@fetchMarketData
@@ -1257,7 +1473,7 @@ class MainActivity : Activity() {
                         marketData[interval] = candles
                     }
                     completed++
-                    if (completed == intervals.size) displayResult()
+                    if (completed == intervals.size + 1) displayResult()
                 }
             }
         }

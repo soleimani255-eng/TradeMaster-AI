@@ -12,6 +12,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import java.util.Locale
+import kotlin.math.abs
 
 class TradeScreen(
     private val activity: Activity,
@@ -47,13 +48,21 @@ class TradeScreen(
         val totalProfitLoss = closedTrades.sumOf {
             it.profitLoss
         }
+        val openPlannedRisk = openTrades.sumOf {
+            abs(it.entryPrice - it.stopLoss) * it.quantity
+        }
+        val openExposure = openTrades.sumOf {
+            it.entryPrice * it.quantity
+        }
 
         addCard(
             "خلاصه معاملات",
             "کل معاملات: ${trades.size}\n" +
                 "معاملات باز: ${openTrades.size}\n" +
                 "معاملات بسته‌شده: ${closedTrades.size}\n" +
-                "سود و زیان قطعی: ${formatMoney(totalProfitLoss)}"
+                "سود و زیان قطعی: ${formatMoney(totalProfitLoss)}\n" +
+                "ارزش اسمی معاملات باز: ${formatMoney(openExposure)}\n" +
+                "ریسک برنامه‌ریزی‌شده معاملات باز: ${formatMoney(openPlannedRisk)}"
         )
 
         showPerformanceSummary(closedTrades)
@@ -90,7 +99,8 @@ class TradeScreen(
 
         addWarning(
             "تمام معاملات این بخش آزمایشی هستند. " +
-                "قیمت‌ها دستی وارد می‌شوند و سفارش واقعی ارسال نمی‌شود."
+                "قیمت‌ها دستی وارد می‌شوند و سفارش واقعی ارسال نمی‌شود. " +
+                "سود و زیان ثبت‌شده قبل از کسر کارمزد، لغزش قیمت و هزینه تأمین مالی است."
         )
 
         // دکمه بازگشت عمداً در انتهای صفحه قرار گرفته است.
@@ -121,6 +131,19 @@ class TradeScreen(
         val averageProfitLoss = closedTrades.sumOf {
             it.profitLoss
         } / closedTrades.size
+        val grossProfit = winningTrades.sumOf { it.profitLoss }
+        val grossLoss = -losingTrades.sumOf { it.profitLoss }
+        val profitFactor = when {
+            grossLoss > 0.0 -> String.format(Locale.US, "%.2f", grossProfit / grossLoss)
+            grossProfit > 0.0 -> "∞"
+            else -> "—"
+        }
+        val averageWin = if (winningTrades.isEmpty()) 0.0 else {
+            grossProfit / winningTrades.size
+        }
+        val averageLoss = if (losingTrades.isEmpty()) 0.0 else {
+            grossLoss / losingTrades.size
+        }
 
         val bestTrade = closedTrades.maxOf {
             it.profitLoss
@@ -136,6 +159,9 @@ class TradeScreen(
             "معاملات سربه‌سر: $breakEvenTrades\n" +
             "درصد معاملات سودده: ${formatMoney(winRate)}٪\n" +
             "میانگین سود و زیان: ${formatMoney(averageProfitLoss)}\n" +
+            "میانگین معامله سودده: ${formatMoney(averageWin)}\n" +
+            "میانگین معامله زیان‌ده: ${formatMoney(averageLoss)}\n" +
+            "Profit Factor: $profitFactor\n" +
             "بهترین معامله: ${formatMoney(bestTrade)}\n" +
             "بدترین معامله: ${formatMoney(worstTrade)}"
 
