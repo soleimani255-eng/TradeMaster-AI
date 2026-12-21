@@ -50,24 +50,24 @@ jobs:
 
       - name: Deploy gateway with AI provider disabled
         run: |
-          gcloud run deploy trademaster-ai-gateway
-            --source ai-backend
-            --project trademaster-ai-70308
-            --region europe-west3
-            --platform managed
-            --allow-unauthenticated
-            --min 0
-            --max 1
-            --memory 512Mi
-            --cpu 1
-            --concurrency 10
-            --timeout 30
-            --set-env-vars AI_PROVIDER=disabled,FIREBASE_PROJECT_ID=trademaster-ai-70308,FIREBASE_APP_ID=1:681651230655:android:9f38321172ad2601aa330a
+          gcloud run deploy trademaster-ai-gateway \
+            --source ai-backend \
+            --project trademaster-ai-70308 \
+            --region europe-west3 \
+            --platform managed \
+            --allow-unauthenticated \
+            --min 0 \
+            --max 1 \
+            --memory 512Mi \
+            --cpu 1 \
+            --concurrency 10 \
+            --timeout 30 \
+            --set-env-vars AI_PROVIDER=disabled,FIREBASE_PROJECT_ID=trademaster-ai-70308,FIREBASE_APP_ID=1:681651230655:android:9f38321172ad2601aa330a \
             --quiet
 
       - name: Show deployed service URL
         run: |
-          gcloud run services describe trademaster-ai-gateway
-            --project trademaster-ai-70308
-            --region europe-west3
+          gcloud run services describe trademaster-ai-gateway \
+            --project trademaster-ai-70308 \
+            --region europe-west3 \
             --format="value(status.url)"
