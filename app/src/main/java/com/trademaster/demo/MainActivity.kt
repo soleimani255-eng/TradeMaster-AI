@@ -1228,37 +1228,40 @@ class MainActivity : Activity() {
                     val formatted = SpannableStringBuilder()
                     ranked.forEachIndexed { index, candidate ->
                         if (index > 0) formatted.append("\n\n────────────────────\n\n")
-                        val start = formatted.length
-                        formatted.append(candidate.text)
                         val candidateColor = when {
                             candidate.confirmed &&
                                 candidate.direction == TimeframeDirection.BULLISH &&
-                                candidate.score >= 85 -> Color.rgb(0, 128, 64)
+                                candidate.score >= 85 -> Color.rgb(0, 150, 70)
                             candidate.confirmed &&
-                                candidate.direction == TimeframeDirection.BEARISH -> Color.rgb(190, 35, 45)
+                                candidate.direction == TimeframeDirection.BEARISH -> Color.rgb(200, 45, 50)
                             candidate.direction == TimeframeDirection.NEUTRAL ||
-                                !candidate.confirmed -> Color.rgb(170, 125, 0)
-                            else -> Color.rgb(90, 90, 90)
+                                !candidate.confirmed -> Color.rgb(220, 160, 0)
+                            else -> Color.rgb(110, 110, 110)
                         }
+                        val markerStart = formatted.length
+                        formatted.append("● ")
                         formatted.setSpan(
                             ForegroundColorSpan(candidateColor),
-                            start,
-                            formatted.length,
+                            markerStart,
+                            formatted.length - 1,
                             Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
                         )
+                        formatted.append(candidate.text)
 
                         val symbol = candidate.snapshot?.symbol.orEmpty()
                         val review = reviews[symbol]
                         if (review != null) {
-                            formatted.append("\n\n========== بررسی هوش مصنوعی ==========\n")
-                            val reviewStart = formatted.length
-                            formatted.append(review)
+                            formatted.append("\n\n")
+                            val reviewMarkerStart = formatted.length
+                            formatted.append("● ")
                             formatted.setSpan(
                                 ForegroundColorSpan(reviewColors[symbol] ?: Color.DKGRAY),
-                                reviewStart,
-                                formatted.length,
+                                reviewMarkerStart,
+                                formatted.length - 1,
                                 Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
                             )
+                            formatted.append("========== بررسی هوش مصنوعی ==========\n")
+                            formatted.append(review)
                         }
                     }
                     formatted
