@@ -66,7 +66,7 @@ class BackgroundOpportunityJobService : JobService() {
             latch.countDown()
         }
         return try {
-            if (latch.await(20, TimeUnit.SECONDS)) data else null
+            if (latch.await(45, TimeUnit.SECONDS)) data else null
         } catch (_: InterruptedException) {
             Thread.currentThread().interrupt()
             null
