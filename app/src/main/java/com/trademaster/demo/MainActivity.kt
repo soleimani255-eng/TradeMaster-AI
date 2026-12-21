@@ -230,6 +230,10 @@ class MainActivity : Activity() {
             showCryptoMarket()
         }
 
+        addActionButton("بورس ایران") {
+            showIranStockMarket()
+        }
+
         addActionButton("فرصت‌های معاملاتی") {
             showOpportunities()
         }
@@ -270,6 +274,11 @@ class MainActivity : Activity() {
             "نمودار نمونه است. اطلاعات واقعی بازار " +
                 "از صفحه بازار رمزارزها دریافت می‌شود."
         )
+    }
+
+    fun showIranStockMarket() {
+        setupScreen("بورس ایران")
+        IranStockScreen(this, content) { showHome() }.show()
     }
 
     private fun showAiSettings() {
