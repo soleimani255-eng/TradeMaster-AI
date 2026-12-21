@@ -15,6 +15,7 @@ on:
       - feature/risk-manager-module
       - feature/crypto-market-completion
       - feature/ai-opportunity-intelligence
+      - integration/crypto-ai-cloudflare
 
 concurrency:
   group: trademaster-apk-${{ github.ref }}
