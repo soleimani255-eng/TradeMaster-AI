@@ -188,7 +188,7 @@ class IranStockScreen(
                 }
             }
         }
-        area.addView(list)
+        area.addView(list, (area.childCount - 1).coerceAtLeast(0))
     }
 
     private fun addText(
