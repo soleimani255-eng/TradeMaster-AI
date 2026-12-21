@@ -3,6 +3,7 @@ name: Cloudflare Worker Gateway Check
 on:
   push:
     branches:
+      - deploy/cloudflare-worker
       - feature/cloudflare-workers-gateway
       - integration/crypto-ai-cloudflare
     paths:
