@@ -1462,13 +1462,12 @@ class MainActivity : Activity() {
                         marketData[interval] = candles
                     }
                     if (error != null || candles == null) {
-                        // Analyzer requires all six timeframes; skip incomplete assets.
-                        skipped.add(displayName)
-                        statusView.text = "در حال بررسی $displayName؛ دریافت $interval ناموفق بود."
-                        scanSymbol(symbolIndex + 1)
+                        // Keep scanning other intervals; analyzer enforces minimum data coverage.
+                        statusView.text = "در حال بررسی $displayName؛ داده $interval در دسترس نیست."
                     } else {
-                        fetchInterval(intervalIndex + 1)
+                        marketData[interval] = candles
                     }
+                    fetchInterval(intervalIndex + 1)
                 }
             }
 
@@ -1572,13 +1571,12 @@ class MainActivity : Activity() {
             fun displayResult() {
                 if (thisRequest != requestId) return
 
-                if (errors.isNotEmpty()) {
-                    marketView.text = "$title\n\n$tickerSummary\n\nتحلیل کامل انجام نشد؛ داده همه تایم‌فریم‌ها لازم است.\n" +
+                val analysis = MultiTimeframeAnalyzer.analyze(marketData, currentStyle)
+                if (analysis == null) {
+                    marketView.text = "$title\n\n$tickerSummary\n\nداده معتبر کافی دریافت نشد؛ حداقل چهار تایم‌فریم معتبر لازم است.\n" +
                         errors.joinToString("\n")
                     return
                 }
-
-                val analysis = MultiTimeframeAnalyzer.analyze(marketData, currentStyle)
                 if (analysis == null) {
                     marketView.text = "$title\n$tickerSummary\nاطلاعات کافی برای تحلیل دریافت نشد."
                     return
@@ -1654,11 +1652,10 @@ class MainActivity : Activity() {
                     "امتیاز نهایی: ${analysis.score} از ۱۰۰\n" +
                     "میزان توافق: ${analysis.agreement}٪ ($agreementStatus)\n\n" +
                     "========== پراکندگی روندها ==========\n" +
-                    "صعودی: $bullishCount از ۶ تایم‌فریم\n" +
-                    "نزولی: $bearishCount از ۶ تایم‌فریم\n" +
-                    "خنثی: $neutralCount از ۶ تایم‌فریم\n\n" +
+                    "داده معتبر: ${analysis.timeframeResults.size} از ۶ تایم‌فریم\n" +
+                    "صعودی: $bullishCount | نزولی: $bearishCount | خنثی: $neutralCount\n\n" +
                     "اجازه صدور سیگنال: $signalPermission\n\n" +
-                    "========== جزئیات شش تایم‌فریم ==========\n" +
+                    "========== جزئیات تایم‌فریم‌های معتبر ==========\n" +
                     details + "\n\n" +
                     "========== دلایل تحلیل ==========\n" +
                     reasonsText + "\n\n" +
