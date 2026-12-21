@@ -102,7 +102,6 @@ object IranPortfolioManager {
         try { JSONObject(prefs(context).getString(PRICES, "{}")) }
         catch (_: Exception) { JSONObject() }
 
-    private fun readPrices(): JSONObject = JSONObject()
 
     fun addTransaction(
         context: Context,
@@ -176,7 +175,7 @@ object IranPortfolioManager {
 
     fun hasUpdatedPrice(context: Context, symbol: String, assetType: IranAssetType): Boolean {
         val key = "${assetType.name}:${symbol.trim().uppercase(Locale.ROOT)}"
-        return readPrices().has(key)
+        return readPrices(context).has(key)
     }
 
     private fun calculate(
