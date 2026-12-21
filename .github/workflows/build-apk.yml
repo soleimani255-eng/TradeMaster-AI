@@ -18,6 +18,7 @@ on:
       - integration/crypto-ai-cloudflare
       - fix/opportunity-results-rendering
       - feature/crypto-data-reliability
+      - feature/iran-stock-market
 
 concurrency:
   group: trademaster-apk-${{ github.ref }}

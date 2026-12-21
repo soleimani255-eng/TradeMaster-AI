@@ -1,0 +1,252 @@
+package com.trademaster.demo
+
+import android.app.Activity
+import android.graphics.Color
+import android.view.Gravity
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.TextView
+import org.json.JSONArray
+
+class IranStockScreen(
+    private val activity: Activity,
+    private val container: LinearLayout,
+    private val onBack: () -> Unit
+) {
+    private val prefs = activity.getSharedPreferences("trademaster_iran_stocks", Activity.MODE_PRIVATE)
+    private var selected: IranStockInstrument? = null
+    private var statusView: TextView? = null
+    private var resultArea: LinearLayout? = null
+
+    private fun dp(value: Int) = (value * activity.resources.displayMetrics.density).toInt()
+
+    fun show() {
+        container.removeAllViews()
+        addText("بازار بورس ایران", 21f, true)
+        addText(
+            "جستجوی نماد، مشاهده قیمت و دریافت تاریخچه روزانه از بازار سرمایه ایران",
+            14f
+        )
+        addText(
+            "منبع داده: TSETMC | داده ممکن است با تأخیر باشد و دسترسی سرور در بعضی شبکه‌ها محدود شود.",
+            12f,
+            color = Color.rgb(150, 85, 20)
+        )
+
+        val searchInput = EditText(activity).apply {
+            hint = "نماد یا نام شرکت؛ مانند فولاد"
+            textSize = 16f
+            setSingleLine(true)
+            setTextColor(Color.rgb(25, 45, 70))
+        }
+        container.addView(searchInput, matchWrap())
+
+        val searchButton = Button(activity).apply {
+            text = "جستجوی نماد"
+            setOnClickListener { search(searchInput.text.toString()) }
+        }
+        container.addView(searchButton, matchWrap())
+
+        statusView = addText("برای شروع، نماد موردنظر را جستجو کنید.", 14f)
+        resultArea = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        container.addView(resultArea)
+
+        addText("فهرست پیگیری من", 17f, true).tag = "iran-watchlist-heading"
+        renderWatchlist()
+
+        addButton("بازگشت به صفحه اصلی") { onBack() }
+    }
+
+    private fun search(query: String) {
+        statusView?.text = "در حال جستجوی نمادها..."
+        resultArea?.removeAllViews()
+        IranStockMarketData.searchSymbols(query) { items, error ->
+            if (error != null || items == null) {
+                statusView?.text = "جستجو ناموفق بود: ${error ?: "خطای نامشخص"}"
+                return@searchSymbols
+            }
+            resultArea?.removeAllViews()
+            if (items.isEmpty()) {
+                statusView?.text = "نمادی با این عبارت پیدا نشد."
+                return@searchSymbols
+            }
+            statusView?.text = "${items.size} نتیجه پیدا شد؛ نماد موردنظر را انتخاب کنید."
+            items.take(20).forEach { instrument ->
+                addButtonTo(
+                    resultArea,
+                    "${instrument.symbol}  |  ${instrument.name}  |  ${instrument.market}"
+                ) { loadInstrument(instrument, true) }
+            }
+        }
+    }
+
+    private fun loadInstrument(instrument: IranStockInstrument, addToWatchlist: Boolean) {
+        selected = instrument
+        if (addToWatchlist) saveToWatchlist(instrument)
+        statusView?.text = "در حال دریافت قیمت ${instrument.symbol}..."
+        resultArea?.removeAllViews()
+        addTextTo(resultArea, "${instrument.symbol} — ${instrument.name}", 18f, true)
+        addTextTo(resultArea, "شناسه: ${instrument.insCode} | بازار: ${instrument.market}", 12f)
+        addTextTo(resultArea, "در حال دریافت اطلاعات قیمت...", 14f)
+
+        IranStockMarketData.fetchQuote(instrument.insCode) { quote, quoteError ->
+            if (quoteError != null || quote == null) {
+                addTextTo(resultArea, "دریافت قیمت ناموفق بود: ${quoteError ?: "خطای نامشخص"}", 13f,
+                    color = Color.RED)
+                statusView?.text = "خطا در دریافت قیمت"
+                return@fetchQuote
+            }
+            resultArea?.removeAllViews()
+            addTextTo(resultArea, "${instrument.symbol} — ${instrument.name}", 18f, true)
+            addTextTo(resultArea, "بازار: ${instrument.market} | وضعیت نماد: ${quote.state}", 13f)
+            addTextTo(resultArea, "آخرین معامله: ${IranStockMarketData.formatRial(quote.lastPrice)} ریال", 16f, true)
+            addTextTo(resultArea, "قیمت پایانی: ${IranStockMarketData.formatRial(quote.closingPrice)} ریال", 15f)
+            val changeColor = if (quote.changePercent > 0) Color.rgb(20, 135, 75)
+                else if (quote.changePercent < 0) Color.rgb(190, 45, 45) else Color.DKGRAY
+            addTextTo(
+                resultArea,
+                "تغییر: ${IranStockMarketData.formatRial(quote.priceChange)} ریال  |  ${String.format(java.util.Locale.US, "%.2f", quote.changePercent)}٪",
+                14f,
+                color = changeColor
+            )
+            addTextTo(resultArea, "حجم معاملات: ${String.format(java.util.Locale.US, "%,d", quote.volume)}", 14f)
+            addTextTo(resultArea, "ارزش معاملات: ${IranStockMarketData.formatRial(quote.value)} ریال", 14f)
+            addTextTo(resultArea, "تعداد معاملات: ${quote.tradeCount}", 14f)
+            addTextTo(resultArea, "در حال بررسی تاریخچه روزانه...", 14f)
+
+            IranStockMarketData.fetchDailyHistory(instrument.insCode, 250) { candles, historyError ->
+                if (historyError != null || candles == null) {
+                    addTextTo(resultArea, "تاریخچه دریافت نشد: ${historyError ?: "خطای نامشخص"}", 13f,
+                        color = Color.rgb(170, 80, 20))
+                } else {
+                    addTextTo(resultArea, "تاریخچه معتبر دریافت‌شده: ${candles.size} روز معاملاتی", 14f, true)
+                    addTextTo(resultArea, "آخرین تاریخ ثبت‌شده: ${candles.last().date}", 13f)
+                    addTextTo(resultArea, "قیمت پایانی آخرین روز در تاریخچه: ${IranStockMarketData.formatRial(candles.last().close)} ریال", 13f)
+                    addTextTo(
+                        resultArea,
+                        "توجه: پیش از صدور سیگنال تکنیکال باید تعدیل افزایش سرمایه و سود نقدی و کیفیت تاریخچه بررسی شود؛ فعلاً این صفحه فقط داده خام را نمایش می‌دهد.",
+                        12f,
+                        color = Color.rgb(150, 85, 20)
+                    )
+                }
+                statusView?.text = "اطلاعات ${instrument.symbol} دریافت شد."
+            }
+        }
+    }
+
+    private fun saveToWatchlist(instrument: IranStockInstrument) {
+        val existing = readWatchlist()
+        val updated = (listOf(instrument) + existing.filter { it.insCode != instrument.insCode }).take(30)
+        val array = JSONArray()
+        updated.forEach { item ->
+            array.put(org.json.JSONObject().apply {
+                put("insCode", item.insCode)
+                put("symbol", item.symbol)
+                put("name", item.name)
+                put("isin", item.isin)
+                put("market", item.market)
+            })
+        }
+        prefs.edit().putString("watchlist", array.toString()).apply()
+        renderWatchlist()
+    }
+
+    private fun readWatchlist(): List<IranStockInstrument> {
+        val raw = prefs.getString("watchlist", null) ?: return emptyList()
+        return try {
+            val array = JSONArray(raw)
+            (0 until array.length()).mapNotNull { index ->
+                val item = array.optJSONObject(index) ?: return@mapNotNull null
+                val code = item.optString("insCode", "")
+                val symbol = item.optString("symbol", "")
+                if (code.isBlank() || symbol.isBlank()) null else IranStockInstrument(
+                    code, symbol, item.optString("name", symbol),
+                    item.optString("isin", ""), item.optString("market", "بازار سرمایه")
+                )
+            }
+        } catch (_: Exception) { emptyList() }
+    }
+
+    private fun renderWatchlist() {
+        val area = container
+        val old = area.findViewWithTag<LinearLayout>("iran-watchlist")
+        if (old != null) area.removeView(old)
+        val list = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            tag = "iran-watchlist"
+        }
+        val items = readWatchlist()
+        if (items.isEmpty()) {
+            addTextTo(list, "هنوز نمادی به فهرست پیگیری اضافه نشده است.", 13f)
+        } else {
+            items.forEach { instrument ->
+                addButtonTo(list, "${instrument.symbol} — ${instrument.name}") {
+                    loadInstrument(instrument, false)
+                }
+            }
+        }
+        val heading = area.findViewWithTag<TextView>("iran-watchlist-heading")
+        val insertAt = if (heading != null) area.indexOfChild(heading) + 1 else area.childCount
+        area.addView(list, insertAt)
+    }
+
+    private fun addText(
+        text: String,
+        size: Float,
+        bold: Boolean = false,
+        color: Int = Color.rgb(35, 50, 70)
+    ): TextView = TextView(activity).apply {
+        this.text = text
+        textSize = size
+        setTextColor(color)
+        if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+        setPadding(dp(8), dp(8), dp(8), dp(8))
+        gravity = Gravity.RIGHT
+        container.addView(this, matchWrap())
+    }
+
+    private fun addTextTo(
+        parent: LinearLayout?,
+        text: String,
+        size: Float,
+        bold: Boolean = false,
+        color: Int = Color.rgb(35, 50, 70)
+    ) {
+        if (parent == null) return
+        val view = TextView(activity).apply {
+            this.text = text
+            textSize = size
+            setTextColor(color)
+            if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            gravity = Gravity.RIGHT
+        }
+        parent.addView(view, matchWrap())
+    }
+
+    private fun addButton(text: String, action: () -> Unit) {
+        val button = Button(activity).apply {
+            this.text = text
+            setOnClickListener { action() }
+        }
+        container.addView(button, matchWrap())
+    }
+
+    private fun addButtonTo(parent: LinearLayout?, text: String, action: () -> Unit) {
+        if (parent == null) return
+        val button = Button(activity).apply {
+            this.text = text
+            textSize = 13f
+            setOnClickListener { action() }
+        }
+        parent.addView(button, matchWrap())
+    }
+
+    private fun matchWrap() = LinearLayout.LayoutParams(
+        LinearLayout.LayoutParams.MATCH_PARENT,
+        LinearLayout.LayoutParams.WRAP_CONTENT
+    ).apply { bottomMargin = dp(4) }
+}
