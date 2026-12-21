@@ -19,6 +19,7 @@ on:
       - fix/opportunity-results-rendering
       - feature/crypto-data-reliability
       - feature/iran-stock-market
+      - integration/iran-portfolio-clean
 
 concurrency:
   group: trademaster-apk-${{ github.ref }}
