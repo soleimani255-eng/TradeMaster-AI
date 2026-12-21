@@ -3,7 +3,7 @@ name: Cloudflare Worker Gateway Check
 on:
   push:
     branches:
-      - feature/cloudflare-workers-gateway
+      - deploy/cloudflare-worker
     paths:
       - "cloudflare-worker/**"
       - ".github/workflows/cloudflare-worker-check.yml"
