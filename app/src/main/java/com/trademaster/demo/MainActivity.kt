@@ -1219,15 +1219,15 @@ class MainActivity : Activity() {
 
             fun renderResults() {
                 if (thisScan != opportunityScanId) return
-                val heading = "نتیجه اسکن ${symbols.size} رمزارز | سبک: معاملات روزانه\\n\\n"
+                val heading = "نتیجه اسکن ${symbols.size} رمزارز | سبک: معاملات روزانه\n\n"
                 val body: CharSequence = if (ranked.isEmpty()) {
-                    "در این اسکن فرصت تأییدشده‌ای پیدا نشد.\\n" +
-                        "موارد بررسی‌نشده: ${skipped.size}\\n" +
+                    "در این اسکن فرصت تأییدشده‌ای پیدا نشد.\n" +
+                        "موارد بررسی‌نشده: ${skipped.size}\n" +
                         "می‌توانید بعداً دوباره اسکن کنید."
                 } else {
                     val formatted = SpannableStringBuilder()
                     ranked.forEachIndexed { index, candidate ->
-                        if (index > 0) formatted.append("\\n\\n────────────────────\\n\\n")
+                        if (index > 0) formatted.append("\n\n────────────────────\n\n")
                         val start = formatted.length
                         formatted.append(candidate.text)
                         val candidateColor = when {
@@ -1250,7 +1250,7 @@ class MainActivity : Activity() {
                         val symbol = candidate.snapshot?.symbol.orEmpty()
                         val review = reviews[symbol]
                         if (review != null) {
-                            formatted.append("\\n\\n========== بررسی هوش مصنوعی ==========\\n")
+                            formatted.append("\n\n========== بررسی هوش مصنوعی ==========\n")
                             val reviewStart = formatted.length
                             formatted.append(review)
                             formatted.setSpan(
@@ -1264,7 +1264,7 @@ class MainActivity : Activity() {
                     formatted
                 }
                 statusView.text = SpannableStringBuilder(heading).append(body).append(
-                    if (skipped.isNotEmpty()) "\\n\\nداده ناکافی/خطا برای: ${skipped.joinToString("، ")}" else ""
+                    if (skipped.isNotEmpty()) "\n\nداده ناکافی/خطا برای: ${skipped.joinToString("، ")}" else ""
                 )
             }
 
