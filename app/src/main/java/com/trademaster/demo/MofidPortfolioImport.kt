@@ -129,19 +129,18 @@ object MofidPortfolioImport {
 
     private fun parse(activity: Activity, uri: Uri): MofidImportResult {
         val entries = linkedMapOf<String, ByteArray>()
-        activity.contentResolver.openInputStream(uri).use { input ->
-            requireNotNull(input) { "فایل انتخاب‌شده قابل خواندن نیست." }
-            ZipInputStream(input).use { zip ->
-                while (true) {
-                    val item = zip.nextEntry ?: break
-                    if (!item.isDirectory && (item.name == "xl/sharedStrings.xml" ||
-                        item.name == "xl/worksheets/sheet1.xml")) {
-                        val out = ByteArrayOutputStream()
-                        zip.copyTo(out)
-                        entries[item.name] = out.toByteArray()
-                    }
-                    zip.closeEntry()
+        val input = activity.contentResolver.openInputStream(uri)
+            ?: throw IllegalArgumentException("فایل انتخاب‌شده قابل خواندن نیست.")
+        ZipInputStream(input).use { zip ->
+            while (true) {
+                val item = zip.nextEntry ?: break
+                if (!item.isDirectory && (item.name == "xl/sharedStrings.xml" ||
+                    item.name == "xl/worksheets/sheet1.xml")) {
+                    val out = ByteArrayOutputStream()
+                    zip.copyTo(out)
+                    entries[item.name] = out.toByteArray()
                 }
+                zip.closeEntry()
             }
         }
         val sheet = entries["xl/worksheets/sheet1.xml"]
