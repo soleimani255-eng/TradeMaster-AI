@@ -20,6 +20,7 @@ on:
       - feature/crypto-data-reliability
       - feature/iran-stock-market
       - feature/iran-stock-portfolio
+      - fix/iran-portfolio-build
 
 concurrency:
   group: trademaster-apk-${{ github.ref }}
