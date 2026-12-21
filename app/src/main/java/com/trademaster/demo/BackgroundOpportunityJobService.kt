@@ -82,8 +82,8 @@ class BackgroundOpportunityJobService : JobService() {
                     val data = mutableMapOf<String, List<MarketCandle>>()
                     for (interval in intervals) {
                         if (isCancelled(jobId)) return@Callable
-                        val candles = fetch(jobId, symbol, interval) ?: return@Callable
-                        data[interval] = candles
+                        val candles = fetch(jobId, symbol, interval)
+                        if (candles != null) data[interval] = candles
                     }
                     val multi = MultiTimeframeAnalyzer.analyze(
                         data, TradingStyle.DAY_TRADING
