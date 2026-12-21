@@ -272,7 +272,7 @@ object MofidPortfolioImport {
             .replace('۰', '0').replace('۱', '1').replace('۲', '2')
             .replace('۳', '3').replace('۴', '4').replace('۵', '5')
             .replace('۶', '6').replace('۷', '7').replace('۸', '8')
-            .replace('۹', '9').replace('٬', ',').replace(',', "")
+            .replace('۹', '9').replace('٬', ',').replace(",", "")
             .replace('٫', '.').trim()
         return normalized.toDoubleOrNull()?.takeIf { it.isFinite() } ?: 0.0
     }
