@@ -24,6 +24,7 @@ on:
       - feature/multi-broker-foundation
       - feature/mofid-xlsx-portfolio-import
       - feature/mofid-readonly-provider-status
+      - feature/order-approval-workflow
 
 concurrency:
   group: trademaster-apk-${{ github.ref }}
