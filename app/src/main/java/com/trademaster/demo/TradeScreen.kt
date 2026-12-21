@@ -31,6 +31,10 @@ class TradeScreen(
     fun show() {
         container.removeAllViews()
 
+        addButton("پیش‌نویس سفارش و تأیید کاربر") {
+            OrderApprovalScreen(activity, container) { show() }.show()
+        }
+
         addButton("ثبت معامله جدید") {
             showAddTradeDialog()
         }
