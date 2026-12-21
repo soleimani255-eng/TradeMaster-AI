@@ -26,7 +26,7 @@ data class BrokerCapabilities(
     val readBalances: Boolean,
     val readPositions: Boolean,
     val readTransactions: Boolean,
-    val importStatement: Boolean,
+    val importPortfolioSnapshot: Boolean,
     val placeOrders: Boolean = false
 )
 
@@ -51,9 +51,9 @@ object BrokerRegistry {
         object : BrokerAdapter {
             override val providerId = "mofid"
             override val displayName = "کارگزاری مفید"
-            override val capabilities = BrokerCapabilities(false, false, false, false)
+            override val capabilities = BrokerCapabilities(false, false, false, true)
             override fun availabilityDescription() =
-                "اتصال مستقیم یا قالب فایل خروجی هنوز اعتبارسنجی نشده است."
+                "واردسازی تصویر پرتفوی از فایل خروجی XLSX مفید پشتیبانی می‌شود؛ اتصال مستقیم API تا دریافت مستندات رسمی و مجوز دسترسی فعال نیست."
         },
         object : BrokerAdapter {
             override val providerId = "other"
@@ -196,7 +196,7 @@ class BrokerIntegrationScreen(
             if (caps.readBalances) supported.add("موجودی")
             if (caps.readPositions) supported.add("دارایی‌ها")
             if (caps.readTransactions) supported.add("سوابق")
-            if (caps.importStatement) supported.add("ورود فایل")
+            if (caps.importPortfolioSnapshot) supported.add("ورود پرتفوی از فایل")
             val capabilityText = if (supported.isEmpty()) "هنوز فعال نیست"
                 else supported.joinToString("، ")
             addText(
