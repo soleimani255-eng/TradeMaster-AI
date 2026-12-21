@@ -16,6 +16,7 @@ on:
       - feature/crypto-market-completion
       - feature/ai-opportunity-intelligence
       - integration/crypto-ai-cloudflare
+      - fix/opportunity-results-rendering
 
 concurrency:
   group: trademaster-apk-${{ github.ref }}
