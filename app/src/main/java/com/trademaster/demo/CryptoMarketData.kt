@@ -127,8 +127,8 @@ object CryptoMarketData {
                     val requestUrl = "$BASE_URL?symbol=$safeSymbol&interval=$interval&limit=$limit"
                     connection = URL(requestUrl).openConnection() as HttpURLConnection
                     connection.requestMethod = "GET"
-                    connection.connectTimeout = 12000
-                    connection.readTimeout = 15000
+                    connection.connectTimeout = 6000
+                    connection.readTimeout = 8000
                     connection.useCaches = false
                     connection.instanceFollowRedirects = true
                     connection.setRequestProperty("Accept", "application/json")
