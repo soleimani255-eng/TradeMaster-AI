@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/cloudflare-workers-gateway
+      - integration/crypto-ai-cloudflare
     paths:
       - "cloudflare-worker/**"
       - ".github/workflows/cloudflare-worker-check.yml"
