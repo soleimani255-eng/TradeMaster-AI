@@ -260,6 +260,23 @@ class IranPortfolioScreen(
         addText("خلاصه پرتفوی", 19f, true)
         addText("وجه نقد: ${IranStockMarketData.formatRial(summary.cash)} ریال\nارزش روز دارایی‌ها: ${IranStockMarketData.formatRial(summary.holdingsValue)} ریال\nارزش کل پرتفوی: ${IranStockMarketData.formatRial(summary.totalAssets)} ریال\nسود/زیان تحقق‌یافته: ${IranStockMarketData.formatRial(summary.realizedPnl)} ریال\nسود/زیان تحقق‌نیافته: ${IranStockMarketData.formatRial(summary.unrealizedPnl)} ریال")
         addText("دارایی‌ها", 18f, true)
+        val imported = (context as? android.app.Activity)?.let { MofidPortfolioImport.savedPositions(it) }.orEmpty()
+        if (imported.isNotEmpty()) {
+            val importedAt = (context as? android.app.Activity)?.let { MofidPortfolioImport.importedAt(it) } ?: 0L
+            val dateText = if (importedAt > 0L) java.text.SimpleDateFormat("yyyy/MM/dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date(importedAt)) else "نامشخص"
+            addText("تصویر واردشده از مفید | آخرین ورود: $dateText", 16f, true)
+            addText("ارزش فعلی واردشده: ${IranStockMarketData.formatRial(imported.sumOf { it.marketValue })} ریال\nسود/زیان فعلی فایل: ${IranStockMarketData.formatRial(imported.sumOf { it.currentPnl })} ریال")
+            imported.forEach { item ->
+                val typeName = if (item.assetType == IranAssetType.FUND) "صندوق" else "سهام"
+                addText("${item.symbol} | $typeName\nتعداد: ${item.quantity} | آخرین قیمت: ${IranStockMarketData.formatRial(item.lastPrice)} ریال\nارزش فایل: ${IranStockMarketData.formatRial(item.marketValue)} ریال | سود/زیان فایل: ${IranStockMarketData.formatRial(item.currentPnl)} ریال")
+            }
+            addText("این تصویر مستقل از دفتر تراکنش‌هاست و در محاسبه وجه نقد یا ثبت خرید و فروش فعلی دخالت داده نشده است.", 12f)
+        }
+        button("واردسازی فایل اکسل پرتفوی مفید") {
+            val activity = context as? android.app.Activity
+            if (activity != null) MofidPortfolioImport.openPicker(activity)
+            else AlertDialog.Builder(context).setMessage("امکان انتخاب فایل در این صفحه وجود ندارد.").setPositiveButton("باشه", null).show()
+        }
         val holdings = IranPortfolioManager.holdings(context)
         if (holdings.isEmpty()) addText("هنوز دارایی یا معامله‌ای ثبت نشده است.")
         holdings.forEach { item ->
