@@ -66,7 +66,7 @@ class BackgroundOpportunityJobService : JobService() {
             latch.countDown()
         }
         return try {
-            if (latch.await(20, TimeUnit.SECONDS)) data else null
+            if (latch.await(33, TimeUnit.SECONDS)) data else null
         } catch (_: InterruptedException) {
             Thread.currentThread().interrupt()
             null
@@ -74,7 +74,7 @@ class BackgroundOpportunityJobService : JobService() {
     }
 
     private fun scanMarket(jobId: Int) {
-        val executor = Executors.newFixedThreadPool(3)
+        val executor = Executors.newFixedThreadPool(6)
         try {
             val tasks = symbols.map { symbol ->
                 Callable {
@@ -82,8 +82,8 @@ class BackgroundOpportunityJobService : JobService() {
                     val data = mutableMapOf<String, List<MarketCandle>>()
                     for (interval in intervals) {
                         if (isCancelled(jobId)) return@Callable
-                        val candles = fetch(jobId, symbol, interval) ?: return@Callable
-                        data[interval] = candles
+                        val candles = fetch(jobId, symbol, interval)
+                        if (candles != null) data[interval] = candles
                     }
                     val multi = MultiTimeframeAnalyzer.analyze(
                         data, TradingStyle.DAY_TRADING

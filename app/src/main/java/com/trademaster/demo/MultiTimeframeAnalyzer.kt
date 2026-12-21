@@ -197,26 +197,31 @@ object MultiTimeframeAnalyzer {
             val results = mutableListOf<TimeframeResult>()
 
             for (interval in intervals) {
-                val candles = marketData[interval] ?: return null
-                val result = analyzeTimeframe(interval, candles)
-                    ?: return null
+                val candles = marketData[interval] ?: continue
+                val result = analyzeTimeframe(interval, candles) ?: continue
                 results.add(result)
             }
 
+            // Require at least four valid timeframes; never create a signal from sparse data.
+            if (results.size < 4) return null
+
             val weightMap = weights(style)
+            val availableWeight = results.sumOf { weightMap[it.interval] ?: 0 }
+            if (availableWeight <= 0) return null
 
             var buyScore = 0.0
             var sellScore = 0.0
 
             for (result in results) {
                 val weight = weightMap[result.interval] ?: 0
+                val normalizedWeight = weight.toDouble() * 100.0 / availableWeight
 
                 when (result.direction) {
                     TimeframeDirection.BULLISH ->
-                        buyScore += weight * result.score / 100.0
+                        buyScore += normalizedWeight * result.score / 100.0
 
                     TimeframeDirection.BEARISH ->
-                        sellScore += weight * result.score / 100.0
+                        sellScore += normalizedWeight * result.score / 100.0
 
                     TimeframeDirection.NEUTRAL -> Unit
                 }
@@ -249,11 +254,13 @@ object MultiTimeframeAnalyzer {
                 TimeframeDirection.NEUTRAL -> 0
             }
 
-            val agreement = dominantCount * 100 / 6
+            val availableCount = results.size
+            val agreement = dominantCount * 100 / availableCount
+            val requiredAgreementCount = kotlin.math.ceil(availableCount * 2.0 / 3.0).toInt()
 
             val signalAllowed =
                 direction != TimeframeDirection.NEUTRAL &&
-                dominantCount >= 4 &&
+                dominantCount >= requiredAgreementCount &&
                 agreement >= 66
 
             val finalScore = when (direction) {
@@ -266,10 +273,14 @@ object MultiTimeframeAnalyzer {
             val reasons = mutableListOf<String>()
 
             reasons.add("سبک معاملاتی: ${style.name}")
-            reasons.add("توافق تایم‌فریم‌ها: $agreement درصد")
-            reasons.add("تایم‌فریم‌های صعودی: $bullishCount از ۶")
-            reasons.add("تایم‌فریم‌های نزولی: $bearishCount از ۶")
+            reasons.add("پوشش داده: $availableCount از ۶ تایم‌فریم معتبر")
+            reasons.add("توافق تایم‌فریم‌های معتبر: $agreement درصد")
+            reasons.add("تایم‌فریم‌های صعودی: $bullishCount از $availableCount")
+            reasons.add("تایم‌فریم‌های نزولی: $bearishCount از $availableCount")
 
+            if (availableCount < intervals.size) {
+                reasons.add("برخی تایم‌فریم‌ها در دسترس نبودند؛ امتیازها با وزن تایم‌فریم‌های معتبر محاسبه شده‌اند.")
+            }
             if (!signalAllowed) {
                 reasons.add(
                     "هم‌جهتی کافی وجود ندارد؛ فعلاً ورود تأیید نمی‌شود."

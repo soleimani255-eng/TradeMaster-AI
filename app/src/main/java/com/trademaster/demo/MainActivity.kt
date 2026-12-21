@@ -1065,6 +1065,16 @@ class MainActivity : Activity() {
         }
 
         Thread {
+            val safeSymbol = symbol.trim().uppercase(Locale.ROOT)
+            if (!safeSymbol.matches(Regex("[A-Z0-9]{5,20}")) ||
+                limit !in 2..1000
+            ) {
+                mainHandler.post {
+                    callback(null, "نماد یا تعداد کندل درخواستی معتبر نیست.")
+                }
+                return@Thread
+            }
+
             val servers = listOf(
                 "https://data-api.binance.vision",
                 "https://api-gcp.binance.com",
@@ -1082,7 +1092,7 @@ class MainActivity : Activity() {
                 try {
                     val requestUrl =
                         "$server/api/v3/klines" +
-                            "?symbol=$symbol" +
+                            "?symbol=$safeSymbol" +
                             "&interval=$interval" +
                             "&limit=${limit.coerceIn(1, 1000)}"
 
@@ -1124,25 +1134,48 @@ class MainActivity : Activity() {
 
                     for (i in 0 until json.length()) {
                         val item = json.getJSONArray(i)
-                        candles.add(
-                            MarketCandle(
-                                openTime = item.getLong(0),
-                                open = item.getString(1).toDouble(),
-                                high = item.getString(2).toDouble(),
-                                low = item.getString(3).toDouble(),
-                                close = item.getString(4).toDouble(),
-                                volume = item.getString(5).toDouble(),
-                                closeTime = item.getLong(6)
-                            )
+                        if (item.length() < 7) {
+                            throw IllegalStateException("ساختار کندل دریافتی ناقص است.")
+                        }
+                        val candle = MarketCandle(
+                            openTime = item.getLong(0),
+                            open = item.getString(1).toDouble(),
+                            high = item.getString(2).toDouble(),
+                            low = item.getString(3).toDouble(),
+                            close = item.getString(4).toDouble(),
+                            volume = item.getString(5).toDouble(),
+                            closeTime = item.getLong(6)
                         )
+                        val valid = listOf(
+                            candle.open, candle.high, candle.low,
+                            candle.close, candle.volume
+                        ).all { it.isFinite() } &&
+                            candle.open > 0.0 && candle.high > 0.0 &&
+                            candle.low > 0.0 && candle.close > 0.0 &&
+                            candle.volume >= 0.0 &&
+                            candle.high >= maxOf(candle.open, candle.close, candle.low) &&
+                            candle.low <= minOf(candle.open, candle.close, candle.high) &&
+                            candle.closeTime >= candle.openTime
+                        if (!valid) {
+                            throw IllegalStateException("کندل نامعتبر در پاسخ سرور.")
+                        }
+                        candles.add(candle)
                     }
 
-                    if (candles.isNotEmpty()) {
-                        result = candles
-                        break
+                    val ordered = candles.sortedBy { it.openTime }
+                    if (ordered.isEmpty()) {
+                        lastError = "اطلاعات دریافتی از سرور خالی است."
+                        continue
+                    }
+                    if (ordered.zipWithNext().any { (first, second) ->
+                        second.openTime <= first.openTime ||
+                            second.closeTime <= first.closeTime
+                    }) {
+                        throw IllegalStateException("ترتیب زمانی کندل‌های دریافتی نامعتبر است.")
                     }
 
-                    lastError = "اطلاعات دریافتی از سرور خالی است."
+                    result = ordered
+                    break
                 } catch (e: Exception) {
                     lastError = e.message ?: "خطای نامشخص در دریافت اطلاعات"
                 } finally {
@@ -1458,17 +1491,13 @@ class MainActivity : Activity() {
                 val interval = intervals[intervalIndex]
                 fetchMarketData(symbol, interval, 100) { candles, error ->
                     if (thisScan != opportunityScanId) return@fetchMarketData
-                    if (error == null && candles != null) {
+                    if (error != null || candles == null) {
+                        // Keep scanning other intervals; analyzer enforces minimum data coverage.
+                        statusView.text = "در حال بررسی $displayName؛ داده $interval در دسترس نیست."
+                    } else {
                         marketData[interval] = candles
                     }
-                    if (error != null || candles == null) {
-                        // Analyzer requires all six timeframes; skip incomplete assets.
-                        skipped.add(displayName)
-                        statusView.text = "در حال بررسی $displayName؛ دریافت $interval ناموفق بود."
-                        scanSymbol(symbolIndex + 1)
-                    } else {
-                        fetchInterval(intervalIndex + 1)
-                    }
+                    fetchInterval(intervalIndex + 1)
                 }
             }
 
@@ -1572,18 +1601,12 @@ class MainActivity : Activity() {
             fun displayResult() {
                 if (thisRequest != requestId) return
 
-                if (errors.isNotEmpty()) {
-                    marketView.text = "$title\n\n$tickerSummary\n\nتحلیل کامل انجام نشد؛ داده همه تایم‌فریم‌ها لازم است.\n" +
+                val analysis = MultiTimeframeAnalyzer.analyze(marketData, currentStyle)
+                if (analysis == null) {
+                    marketView.text = "$title\n\n$tickerSummary\n\nداده معتبر کافی دریافت نشد؛ حداقل چهار تایم‌فریم معتبر لازم است.\n" +
                         errors.joinToString("\n")
                     return
                 }
-
-                val analysis = MultiTimeframeAnalyzer.analyze(marketData, currentStyle)
-                if (analysis == null) {
-                    marketView.text = "$title\n$tickerSummary\nاطلاعات کافی برای تحلیل دریافت نشد."
-                    return
-                }
-
                 val signalText = when {
                     !analysis.signalAllowed -> "انتظار"
                     analysis.direction == TimeframeDirection.BULLISH -> "خرید آزمایشی"
@@ -1654,11 +1677,10 @@ class MainActivity : Activity() {
                     "امتیاز نهایی: ${analysis.score} از ۱۰۰\n" +
                     "میزان توافق: ${analysis.agreement}٪ ($agreementStatus)\n\n" +
                     "========== پراکندگی روندها ==========\n" +
-                    "صعودی: $bullishCount از ۶ تایم‌فریم\n" +
-                    "نزولی: $bearishCount از ۶ تایم‌فریم\n" +
-                    "خنثی: $neutralCount از ۶ تایم‌فریم\n\n" +
+                    "داده معتبر: ${analysis.timeframeResults.size} از ۶ تایم‌فریم\n" +
+                    "صعودی: $bullishCount | نزولی: $bearishCount | خنثی: $neutralCount\n\n" +
                     "اجازه صدور سیگنال: $signalPermission\n\n" +
-                    "========== جزئیات شش تایم‌فریم ==========\n" +
+                    "========== جزئیات تایم‌فریم‌های معتبر ==========\n" +
                     details + "\n\n" +
                     "========== دلایل تحلیل ==========\n" +
                     reasonsText + "\n\n" +
