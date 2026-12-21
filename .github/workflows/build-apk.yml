@@ -23,6 +23,7 @@ on:
       - integration/iran-portfolio-clean
       - feature/multi-broker-foundation
       - feature/mofid-xlsx-portfolio-import
+      - feature/mofid-readonly-provider-status
 
 concurrency:
   group: trademaster-apk-${{ github.ref }}
