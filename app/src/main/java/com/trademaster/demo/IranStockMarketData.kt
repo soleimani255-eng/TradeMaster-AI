@@ -159,10 +159,12 @@ object IranStockMarketData {
                 val close = item.number("pClosing", "closingPrice")
                     ?: throw IllegalStateException("قیمت پایانی دریافت نشد.")
                 val last = item.number("pDrCotVal", "lastPrice") ?: close
-                val change = item.number("priceChange") ?: (close - (item.number("priceYesterday") ?: close))
+                val yesterday = item.number("priceYesterday")
+                    ?: throw IllegalStateException("قیمت روز قبل دریافت نشد؛ درصد تغییر قابل محاسبه نیست.")
+                val change = item.number("priceChange") ?: (close - yesterday)
                 val percent = item.number("priceChangePercent")
                     ?: item.number("priceChangePercentValue")
-                    ?: 0.0
+                    ?: if (yesterday > 0.0) ((close - yesterday) / yesterday) * 100.0 else 0.0
                 val quote = IranStockQuote(
                     insCode = insCode,
                     lastPrice = last,
