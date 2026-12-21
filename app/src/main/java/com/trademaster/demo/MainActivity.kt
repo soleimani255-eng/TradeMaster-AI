@@ -13,6 +13,9 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.text.InputType
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
 import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
@@ -1195,6 +1198,7 @@ class MainActivity : Activity() {
         val intervals = listOf("15m", "1h", "4h", "1d", "1w", "1M")
         data class OpportunityCandidate(
             val confirmed: Boolean,
+            val direction: TimeframeDirection,
             val score: Int,
             val text: String,
             val snapshot: AiMarketSnapshot?
@@ -1209,28 +1213,60 @@ class MainActivity : Activity() {
                     .thenByDescending { it.score }
             )
             val reviews = mutableMapOf<String, String>()
+            val reviewColors = mutableMapOf<String, Int>()
             val aiUrl = getSharedPreferences(aiPrefsName, MODE_PRIVATE)
                 .getString(aiGatewayUrlKey, "")?.trim().orEmpty()
 
             fun renderResults() {
                 if (thisScan != opportunityScanId) return
-                val heading = "نتیجه اسکن ${symbols.size} رمزارز | سبک: معاملات روزانه\n\n"
-                val body = if (ranked.isEmpty()) {
-                    "در این اسکن فرصت تأییدشده‌ای پیدا نشد.\n" +
-                        "موارد بررسی‌نشده: ${skipped.size}\n" +
+                val heading = "نتیجه اسکن ${symbols.size} رمزارز | سبک: معاملات روزانه\\n\\n"
+                val body: CharSequence = if (ranked.isEmpty()) {
+                    "در این اسکن فرصت تأییدشده‌ای پیدا نشد.\\n" +
+                        "موارد بررسی‌نشده: ${skipped.size}\\n" +
                         "می‌توانید بعداً دوباره اسکن کنید."
                 } else {
-                    ranked.map { candidate ->
-                        candidate.text + (reviews[candidate.snapshot?.symbol.orEmpty()]?.let {
-                            "\n\n========== بررسی هوش مصنوعی ==========\n$it"
-                        } ?: "")
-                    }.joinToString("\n\n────────────────────\n\n")
-                }
-                statusView.text = heading + body +
-                    if (skipped.isNotEmpty()) "\n\nداده ناکافی/خطا برای: ${skipped.joinToString("، ")}" else ""
-            }
+                    val formatted = SpannableStringBuilder()
+                    ranked.forEachIndexed { index, candidate ->
+                        if (index > 0) formatted.append("\\n\\n────────────────────\\n\\n")
+                        val start = formatted.length
+                        formatted.append(candidate.text)
+                        val candidateColor = when {
+                            candidate.confirmed &&
+                                candidate.direction == TimeframeDirection.BULLISH &&
+                                candidate.score >= 85 -> Color.rgb(0, 128, 64)
+                            candidate.confirmed &&
+                                candidate.direction == TimeframeDirection.BEARISH -> Color.rgb(190, 35, 45)
+                            candidate.direction == TimeframeDirection.NEUTRAL ||
+                                !candidate.confirmed -> Color.rgb(170, 125, 0)
+                            else -> Color.rgb(90, 90, 90)
+                        }
+                        formatted.setSpan(
+                            ForegroundColorSpan(candidateColor),
+                            start,
+                            formatted.length,
+                            Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                        )
 
-            renderResults()
+                        val symbol = candidate.snapshot?.symbol.orEmpty()
+                        val review = reviews[symbol]
+                        if (review != null) {
+                            formatted.append("\\n\\n========== بررسی هوش مصنوعی ==========\\n")
+                            val reviewStart = formatted.length
+                            formatted.append(review)
+                            formatted.setSpan(
+                                ForegroundColorSpan(reviewColors[symbol] ?: Color.DKGRAY),
+                                reviewStart,
+                                formatted.length,
+                                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                            )
+                        }
+                    }
+                    formatted
+                }
+                statusView.text = SpannableStringBuilder(heading).append(body).append(
+                    if (skipped.isNotEmpty()) "\\n\\nداده ناکافی/خطا برای: ${skipped.joinToString("، ")}" else ""
+                )
+            }
 
             // AI is a secondary reviewer. Automatic scans remain algorithm-only to avoid repeated API usage.
             if (!automatic && aiUrl.startsWith("https://")) {
@@ -1253,6 +1289,15 @@ class MainActivity : Activity() {
                         TradeMasterFirebase.tokenProvider
                     ) { review, error ->
                         if (thisScan != opportunityScanId) return@analyze
+                        if (review != null) {
+                            reviewColors[snapshot.symbol] = when (review.direction) {
+                                "bullish" -> if (review.priority == "high") Color.rgb(0, 128, 64) else Color.rgb(170, 125, 0)
+                                "bearish" -> Color.rgb(190, 35, 45)
+                                else -> Color.rgb(170, 125, 0)
+                            }
+                        } else {
+                            reviewColors[snapshot.symbol] = Color.DKGRAY
+                        }
                         val reviewText = if (review != null) {
                             val direction = when (review.direction) {
                                 "bullish" -> "صعودی"
@@ -1384,6 +1429,7 @@ class MainActivity : Activity() {
                         candidates.add(
                             OpportunityCandidate(
                                 confirmed = confirmed,
+                                direction = analysis.direction,
                                 score = combinedScore,
                                 text = "$displayName\n" +
                                     "وضعیت: $signal\n" +
