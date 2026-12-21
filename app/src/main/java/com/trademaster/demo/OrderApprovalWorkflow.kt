@@ -91,7 +91,7 @@ object OrderApprovalStore {
     ): String? {
         val cleanSymbol = symbol.trim().uppercase(Locale.ROOT)
         if (!cleanSymbol.matches(Regex("[\\p{L}\\p{N}._-]{1,24}"))) {
-            return "نماد معتبر نیست؛ فقط حروف لاتین، عدد و . _ - مجاز است."
+            return "نماد معتبر نیست؛ حروف فارسی یا لاتین، عدد و . _ - مجاز است."
         }
         if (!quantity.isFinite() || quantity <= 0.0 ||
             !limitPrice.isFinite() || limitPrice <= 0.0) {
@@ -249,7 +249,7 @@ class OrderApprovalScreen(
                             )
                             .setNegativeButton("اصلاح", null)
                             .setPositiveButton("تأیید پیش‌نویس") { _, _ ->
-                                val error = OrderApprovalStore.addConfirmed(activity, symbolValue, side, q, p)
+                                val error = OrderApprovalStore.addConfirmed(activity, symbolValue, side, q!!, p!!)
                                 if (error == null) {
                                     Toast.makeText(activity, "پیش‌نویس محلی ثبت شد؛ سفارشی ارسال نشده است.", Toast.LENGTH_LONG).show()
                                     show()
