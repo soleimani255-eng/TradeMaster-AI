@@ -1,0 +1,37 @@
+name: Cloudflare Worker Gateway Check
+
+on:
+  push:
+    branches:
+      - deploy/cloudflare-worker
+    paths:
+      - "cloudflare-worker/**"
+      - ".github/workflows/cloudflare-worker-check.yml"
+  pull_request:
+    paths:
+      - "cloudflare-worker/**"
+      - ".github/workflows/cloudflare-worker-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-worker:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: cloudflare-worker
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: cloudflare-worker/package.json
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Validate Worker bundle
+        run: npx wrangler deploy --dry-run
