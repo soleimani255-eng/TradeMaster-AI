@@ -1337,6 +1337,10 @@ class MainActivity : Activity() {
                     }
                 }
                 reviewNext(0)
+            } else {
+                // Always show algorithmic scan results when AI review is not configured
+                // or when the scan is automatic.
+                renderResults()
             }
 
             if (autoMonitorEnabled) {
