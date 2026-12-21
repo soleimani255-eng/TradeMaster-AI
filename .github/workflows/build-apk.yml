@@ -1,6 +1,7 @@
 
 name: Build TradeMaster AI APK
 # Trigger rebuild after splash theme attribute fix
+# Includes clean Iranian portfolio integration validation.
 
 on:
   workflow_dispatch:
