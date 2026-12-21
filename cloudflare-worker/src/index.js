@@ -1,0 +1,223 @@
+import { createRemoteJWKSet, jwtVerify } from "jose";
+
+const JWKS = createRemoteJWKSet(
+  new URL("https://firebaseappcheck.googleapis.com/v1/jwks"),
+  { cacheMaxAge: 6 * 60 * 60 * 1000 }
+);
+
+const INSTRUCTIONS = [
+  "You are the secondary market-research assistant inside TradeMaster AI.",
+  "Analyze only the supplied snapshot. Do not claim to have live market access.",
+  "Do not invent prices, entry levels, stop losses, targets, news, fundamentals, or indicators.",
+  "The deterministic scanner is the primary signal source. You are a secondary reviewer, not an order engine.",
+  "If indicators conflict, data is insufficient, or the base signal is HOLD, choose neutral and low priority.",
+  "Use high priority only when base signal is BUY or SELL, base_score is at least 85, and evidence is strongly aligned.",
+  "strength_score is a qualitative model rating, NOT a calibrated probability or chance of profit.",
+  "Explain supporting and opposing evidence. Identify risks and invalidation conditions.",
+  "Never promise returns and never instruct automatic execution. Return only the required JSON object."
+].join(" ");
+
+const responseShape = {
+  direction: ["bullish", "bearish", "neutral"],
+  priority: ["high", "medium", "low"]
+};
+
+function json(data, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" }
+  });
+}
+
+function validateSnapshot(v) {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return false;
+  if (!["crypto", "iran_stock"].includes(v.market_type)) return false;
+  if (typeof v.symbol !== "string" || !/^[\p{L}\p{N}._-]{1,24}$/u.test(v.symbol)) return false;
+  if (typeof v.timeframe !== "string" || v.timeframe.length > 12) return false;
+  if (!["BUY", "SELL", "HOLD"].includes(v.base_signal)) return false;
+  if (!Number.isInteger(v.base_score) || v.base_score < 0 || v.base_score > 100) return false;
+  if (!v.indicators || typeof v.indicators !== "object" || Array.isArray(v.indicators)) return false;
+  const entries = Object.entries(v.indicators);
+  return entries.length <= 40 && entries.every(([k, n]) =>
+    /^[A-Za-z0-9_]{1,40}$/.test(k) && typeof n === "number" && Number.isFinite(n)
+  );
+}
+
+function validateAnalysis(v) {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return false;
+  if (!responseShape.direction.includes(v.direction)) return false;
+  if (!Number.isInteger(v.strength_score) || v.strength_score < 0 || v.strength_score > 100) return false;
+  if (!responseShape.priority.includes(v.priority)) return false;
+  if (typeof v.summary !== "string" || v.summary.length > 1600) return false;
+  for (const key of ["bullish_factors", "bearish_factors", "risk_factors", "invalidation_conditions"]) {
+    if (!Array.isArray(v[key]) || v[key].length > 8 ||
+        !v[key].every(x => typeof x === "string" && x.length <= 400)) return false;
+  }
+  return true;
+}
+
+async function verifyAppCheck(request, env) {
+  const token = request.headers.get("X-Firebase-AppCheck");
+  if (!token || token.length > 8192) return false;
+  try {
+    const { payload, protectedHeader } = await jwtVerify(token, JWKS, {
+      algorithms: ["RS256"],
+      issuer: `https://firebaseappcheck.googleapis.com/${env.FIREBASE_PROJECT_NUMBER}`,
+      audience: `projects/${env.FIREBASE_PROJECT_NUMBER}`,
+      clockTolerance: 5
+    });
+    return protectedHeader.typ === "JWT" &&
+      payload.sub === env.FIREBASE_APP_ID &&
+      typeof payload.iat === "number" &&
+      payload.iat <= Math.floor(Date.now() / 1000) + 5;
+  } catch {
+    return false;
+  }
+}
+
+async function callGroq(snapshot, env, signal) {
+  return fetch("https://api.groq.com/openai/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${env.GROQ_API_KEY}`,
+      "content-type": "application/json"
+    },
+    body: JSON.stringify({
+      model: env.GROQ_MODEL || "openai/gpt-oss-20b",
+      messages: [
+        { role: "system", content: INSTRUCTIONS },
+        { role: "user", content: JSON.stringify(snapshot) }
+      ],
+      response_format: { type: "json_object" },
+      temperature: 0.2,
+      max_tokens: 700
+    }),
+    signal
+  });
+}
+
+// Best-effort per-isolate guard. Configure Cloudflare's account-level rate limiting
+// before production use; this in-memory guard is not a distributed quota.
+const requestBuckets = new Map();
+
+function rateLimited(request, env) {
+  const now = Date.now();
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  const limit = Math.max(1, Math.min(60, Number(env.AI_RATE_LIMIT_PER_MINUTE || 5)));
+  const current = requestBuckets.get(ip);
+  if (!current || now - current.startedAt >= 60_000) {
+    requestBuckets.set(ip, { startedAt: now, count: 1 });
+    if (requestBuckets.size > 2000) {
+      for (const [key, value] of requestBuckets) {
+        if (now - value.startedAt >= 60_000) requestBuckets.delete(key);
+      }
+    }
+    return false;
+  }
+  current.count += 1;
+  return current.count > limit;
+}
+
+async function handleAnalyze(request, env) {
+  if (rateLimited(request, env)) {
+    return json({ error: "تعداد درخواست‌ها زیاد است؛ کمی بعد دوباره تلاش کنید." }, 429);
+  }
+  if (!(await verifyAppCheck(request, env))) {
+    return json({ error: "اعتبارسنجی امنیتی برنامه ناموفق بود." }, 401);
+  }
+
+  if ((env.AI_PROVIDER || "disabled").toLowerCase() === "disabled") {
+    return json({ error: "تحلیل هوش مصنوعی ابری فعلاً غیرفعال است؛ از تحلیل الگوریتمی برنامه استفاده کنید." }, 503);
+  }
+
+  const provider = (env.AI_PROVIDER || "disabled").toLowerCase();
+  if (provider !== "groq") {
+    return json({ error: "ارائه‌دهنده تنظیم‌شده در این نسخه Worker پشتیبانی نمی‌شود." }, 503);
+  }
+  if (!env.GROQ_API_KEY) {
+    return json({ error: "کلید سرویس هوش مصنوعی روی سرور تنظیم نشده است." }, 503);
+  }
+
+  const contentLength = Number(request.headers.get("content-length") || 0);
+  if (contentLength > 32 * 1024) return json({ error: "حجم درخواست بیش از حد مجاز است." }, 413);
+
+  let snapshot;
+  try {
+    const raw = await request.text();
+    if (new TextEncoder().encode(raw).byteLength > 32 * 1024) {
+      return json({ error: "حجم درخواست بیش از حد مجاز است." }, 413);
+    }
+    snapshot = JSON.parse(raw);
+  } catch {
+    return json({ error: "قالب درخواست معتبر نیست." }, 400);
+  }
+  if (!validateSnapshot(snapshot)) return json({ error: "ساختار اطلاعات تحلیل معتبر نیست." }, 400);
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 25_000);
+  try {
+    const upstream = await callGroq(snapshot, env, controller.signal);
+    const body = await upstream.json().catch(() => ({}));
+    if (!upstream.ok) {
+      return json({
+        error: upstream.status === 429
+          ? "سهمیه یا ظرفیت سرویس هوش مصنوعی موقتاً تکمیل است."
+          : "دریافت تحلیل هوش مصنوعی ناموفق بود."
+      }, upstream.status === 429 ? 503 : 502);
+    }
+
+    const output = body.choices?.[0]?.message?.content;
+    if (typeof output !== "string" || !output) {
+      return json({ error: "پاسخ ساختاریافته‌ای از هوش مصنوعی دریافت نشد." }, 502);
+    }
+
+    let analysis;
+    try { analysis = JSON.parse(output); }
+    catch { return json({ error: "قالب پاسخ هوش مصنوعی معتبر نیست." }, 502); }
+    if (!validateAnalysis(analysis)) {
+      return json({ error: "ساختار تحلیل دریافتی معتبر نیست." }, 502);
+    }
+
+    // The AI reviewer cannot upgrade a weak, neutral, or opposing base signal.
+    if (snapshot.base_signal === "HOLD" || snapshot.base_score < 65) {
+      analysis.priority = "low";
+    } else if (snapshot.base_score < 85 && analysis.priority === "high") {
+      analysis.priority = "medium";
+    }
+    if (snapshot.base_signal === "BUY" && analysis.direction !== "bullish") analysis.priority = "low";
+    if (snapshot.base_signal === "SELL" && analysis.direction !== "bearish") analysis.priority = "low";
+
+    return json({
+      symbol: snapshot.symbol,
+      market_type: snapshot.market_type,
+      provider: "groq",
+      model: env.GROQ_MODEL || "openai/gpt-oss-20b",
+      analysis
+    });
+  } catch (error) {
+    return json({
+      error: error?.name === "AbortError"
+        ? "زمان پاسخ هوش مصنوعی به پایان رسید."
+        : "ارتباط با سرویس هوش مصنوعی برقرار نشد."
+    }, error?.name === "AbortError" ? 504 : 502);
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    if (request.method === "GET" && url.pathname === "/health") {
+      return json({
+        status: "ok",
+        service: "trademaster-ai-gateway",
+        provider: (env.AI_PROVIDER || "disabled").toLowerCase()
+      });
+    }
+    if (request.method === "POST" && url.pathname === "/v1/analyze") {
+      return handleAnalyze(request, env);
+    }
+    return json({ error: "مسیر درخواست پیدا نشد." }, 404);
+  }
+};
