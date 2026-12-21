@@ -234,6 +234,11 @@ class MainActivity : Activity() {
             showIranStockMarket()
         }
 
+        addActionButton("مدیریت پرتفوی بورس ایران") {
+            setupScreen("مدیریت پرتفوی بورس ایران")
+            IranPortfolioScreen(this, content) { showIranStockMarket() }.show()
+        }
+
         addActionButton("فرصت‌های معاملاتی") {
             showOpportunities()
         }
