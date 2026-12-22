@@ -27,6 +27,7 @@ on:
       - feature/order-approval-workflow
       - fix/ai-gateway-settings-save
       - feature/ai-connection-diagnostic
+      - feature/real-market-ai-analysis
 
 concurrency:
   group: trademaster-apk-${{ github.ref }}
