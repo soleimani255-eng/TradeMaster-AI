@@ -1,0 +1,32 @@
+name: Actions Runner Diagnostic
+
+on:
+  push:
+    branches:
+      - feature/firebase-appcheck-debug-test
+    paths:
+      - .github/workflows/actions-diagnostic.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  runner-diagnostic:
+    name: Verify GitHub Actions runner
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Confirm workflow started
+        run: |
+          echo "ACTIONS_DIAGNOSTIC_STARTED"
+          echo "Repository: $GITHUB_REPOSITORY"
+          echo "Branch: $GITHUB_REF"
+          echo "Commit: $GITHUB_SHA"
+      - name: Confirm runner execution
+        run: |
+          echo "ACTIONS_RUNNER_OK"
+          uname -a
+          python3 --version
+      - name: Finish diagnostic
+        run: echo "ACTIONS_DIAGNOSTIC_FINISHED"
