@@ -4,7 +4,7 @@ compatibility_date = "2026-12-21"
 workers_dev = true
 
 [vars]
-AI_PROVIDER = "disabled"
+AI_PROVIDER = "groq"
 FIREBASE_PROJECT_NUMBER = "681651230655"
 FIREBASE_PROJECT_ID = "trademaster-ai-70308"
 FIREBASE_APP_ID = "1:681651230655:android:9f38321172ad2601aa330a"
