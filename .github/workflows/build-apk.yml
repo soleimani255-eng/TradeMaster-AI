@@ -27,6 +27,7 @@ on:
       - feature/order-approval-workflow
       - fix/ai-gateway-settings-save
       - feature/ai-connection-diagnostic
+      - feature/firebase-appcheck-debug-test
 
 concurrency:
   group: trademaster-apk-${{ github.ref }}
@@ -160,6 +161,69 @@ jobs:
           find "$TARGET_DIR" -maxdepth 1 -type f -name '*.kt' -delete
 
           cp -f "$SOURCE_DIR"/*.kt "$TARGET_DIR/"
+
+          # Keep the debug provider opt-in to this private diagnostic branch only.
+          python3 - "$TARGET_DIR/TradeMasterFirebase.kt" <<'PY'
+          import sys
+          path = sys.argv[1]
+          with open(path, "r", encoding="utf-8") as f:
+              source = f.read()
+
+          old_import = "import com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory"
+          new_import = old_import + "\nimport com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory"
+          if old_import not in source:
+              raise SystemExit("Play Integrity import not found")
+          source = source.replace(old_import, new_import, 1)
+
+          import re
+          provider_pattern = re.compile(
+              r"FirebaseAppCheck\.getInstance\(firebaseApp\)\s*"
+              r"\.installAppCheckProviderFactory\(\s*"
+              r"PlayIntegrityAppCheckProviderFactory\.getInstance\(\)\s*\)",
+              re.MULTILINE
+          )
+          new_provider = """val appCheck = FirebaseAppCheck.getInstance(firebaseApp)
+                  if (BuildConfig.APP_CHECK_DEBUG_PROVIDER) {
+                      appCheck.installAppCheckProviderFactory(
+                          DebugAppCheckProviderFactory.getInstance()
+                      )
+                  } else {
+                      appCheck.installAppCheckProviderFactory(
+                          PlayIntegrityAppCheckProviderFactory.getInstance()
+                      )
+                  }"""
+          source, replacements = provider_pattern.subn(new_provider, source, count=1)
+          if replacements != 1:
+              raise SystemExit("Expected one Play Integrity provider block; found " + str(replacements))
+
+          token_anchor = "    val tokenProvider = AiAppCheckTokenProvider { callback ->"
+          token_method = """    // Reads the SDK-generated debug secret for this private diagnostic build.
+              // The preference key is an SDK internal convention and must be revalidated on SDK upgrades.
+              fun readDebugSecret(context: Context): String? {
+                  if (!BuildConfig.APP_CHECK_DEBUG_PROVIDER) return null
+                  return try {
+                      val app = FirebaseApp.getInstance()
+                  val prefsName = String.format(
+                      "com.google.firebase.appcheck.debug.store.%s",
+                      app.persistenceKey
+                  )
+                      context.applicationContext
+                          .getSharedPreferences(prefsName, Context.MODE_PRIVATE)
+                          .getString("com.google.firebase.appcheck.debug.DEBUG_SECRET", null)
+                  } catch (_: Exception) {
+                      null
+                  }
+              }
+
+          """
+          if token_anchor not in source:
+              raise SystemExit("Token provider anchor not found")
+          source = source.replace(token_anchor, token_method + token_anchor, 1)
+
+          with open(path, "w", encoding="utf-8") as f:
+              f.write(source)
+          print("Private App Check debug provider patch applied.")
+          PY
 
           echo "===== KOTLIN FILES ====="
           ls -la "$TARGET_DIR"
@@ -426,11 +490,31 @@ jobs:
           dependencies {
               implementation platform("com.google.firebase:firebase-bom:34.18.0")
               implementation "com.google.firebase:firebase-appcheck-playintegrity"
+              implementation "com.google.firebase:firebase-appcheck-debug"
           }
           EOF
 
-          echo "Firebase App Check Play Integrity dependencies configured."
+          DEBUG_PROVIDER=false
+          if [ "$GITHUB_REF" = "refs/heads/feature/firebase-appcheck-debug-test" ]; then
+            DEBUG_PROVIDER=true
+          fi
+
+          cat >> "$APP_GRADLE" <<EOF
+
+          android {
+              buildFeatures {
+                  buildConfig true
+              }
+              defaultConfig {
+                  buildConfigField "boolean", "APP_CHECK_DEBUG_PROVIDER", "$DEBUG_PROVIDER"
+              }
+          }
+          EOF
+
+          echo "Firebase App Check dependencies configured; debug provider: $DEBUG_PROVIDER."
           grep -q "firebase-appcheck-playintegrity" "$APP_GRADLE"
+          grep -q "firebase-appcheck-debug" "$APP_GRADLE"
+          grep -q "APP_CHECK_DEBUG_PROVIDER" "$APP_GRADLE"
 
       - name: Build APK with automatic retry
         env:

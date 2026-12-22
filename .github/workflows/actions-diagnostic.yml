@@ -1,0 +1,45 @@
+name: Actions Runner Diagnostic
+
+on:
+  push:
+    branches:
+      - feature/firebase-appcheck-debug-test
+    paths:
+      - actions-diagnostic-trigger.txt
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  runner-diagnostic:
+    name: Verify GitHub Actions runner and capture APK workflow diagnostics
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Confirm runner execution
+        run: |
+          echo "ACTIONS_RUNNER_OK"
+          uname -a
+          python3 --version
+      - name: Install actionlint
+        run: |
+          set -e
+          go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - name: Capture APK workflow syntax diagnostics
+        run: |
+          set +e
+          actionlint -color .github/workflows/build-apk.yml > actionlint-output.txt 2>&1
+          RESULT=$?
+          cat actionlint-output.txt
+          echo "ACTIONLINT_EXIT_CODE=$RESULT" >> "$GITHUB_STEP_SUMMARY"
+          exit 0
+      - name: Upload diagnostics
+        uses: actions/upload-artifact@v4
+        with:
+          name: apk-workflow-diagnostics
+          path: actionlint-output.txt
+          if-no-files-found: error

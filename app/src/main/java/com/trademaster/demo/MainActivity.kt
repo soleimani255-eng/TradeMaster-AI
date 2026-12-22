@@ -432,6 +432,73 @@ class MainActivity : Activity() {
         ).apply { setMargins(0, 4.dp(), 0, 8.dp()) }
         content.addView(aiTestButton, aiTestParams)
 
+        if (BuildConfig.APP_CHECK_DEBUG_PROVIDER) {
+            addActionButton("نمایش توکن آزمایشی Firebase") {
+                val appCheck = com.google.firebase.appcheck.FirebaseAppCheck.getInstance()
+                android.widget.Toast.makeText(
+                    this,
+                    "در حال آماده‌سازی توکن آزمایشی...",
+                    android.widget.Toast.LENGTH_SHORT
+                ).show()
+                appCheck.getAppCheckToken(false)
+                    .addOnCompleteListener { task ->
+                        val secret = TradeMasterFirebase.readDebugSecret(this)
+                        if (!secret.isNullOrBlank()) {
+                            val tokenView = TextView(this).apply {
+                                text = secret
+                                setTextIsSelectable(true)
+                                textSize = 14f
+                                setTextColor(Color.BLACK)
+                                setPadding(16.dp(), 12.dp(), 16.dp(), 12.dp())
+                            }
+                            val message = if (task.isSuccessful) {
+                                "توکن آزمایشی ساخته شد. آن را فقط در Firebase Console و قسمت Manage debug tokens ثبت کن؛ در چت یا GitHub نفرست."
+                            } else {
+                                "Firebase هنوز توکن App Check را صادر نکرده، اما کلید Debug محلی ساخته شده است. ابتدا همین کلید را فقط در Firebase Console و قسمت Manage debug tokens ثبت کن؛ سپس آزمایش اتصال را دوباره انجام بده. این کلید را در چت یا GitHub نفرست."
+                            }
+                            android.app.AlertDialog.Builder(this)
+                                .setTitle("کلید خصوصی Firebase App Check")
+                                .setMessage(message)
+                                .setView(tokenView)
+                                .setPositiveButton("کپی کلید") { _, _ ->
+                                    val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Firebase App Check Debug Token", secret))
+                                    android.widget.Toast.makeText(this, "کلید کپی شد؛ آن را فقط در Firebase ثبت کن.", android.widget.Toast.LENGTH_LONG).show()
+                                }
+                                .setNegativeButton("بستن", null)
+                                .show()
+                        } else if (!task.isSuccessful) {
+                            val detail = task.exception?.localizedMessage
+                                ?: "خطای نامشخص در دریافت توکن از Firebase SDK."
+                            android.app.AlertDialog.Builder(this)
+                                .setTitle("دریافت توکن Firebase ناموفق بود")
+                                .setMessage(detail + "\n\nکلید Debug محلی نیز در حافظه برنامه پیدا نشد.")
+                                .setPositiveButton("باشه", null)
+                                .show()
+                        } else {
+                            val tokenView = TextView(this).apply {
+                                text = secret
+                                setTextIsSelectable(true)
+                                textSize = 14f
+                                setTextColor(Color.BLACK)
+                                setPadding(16.dp(), 12.dp(), 16.dp(), 12.dp())
+                            }
+                            android.app.AlertDialog.Builder(this)
+                                .setTitle("توکن خصوصی App Check Debug")
+                                .setMessage("این توکن محرمانه است. آن را فقط در Firebase Console و قسمت Manage debug tokens ثبت کن؛ در چت یا GitHub نفرست.")
+                                .setView(tokenView)
+                                .setPositiveButton("کپی توکن") { _, _ ->
+                                    val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Firebase App Check Debug Token", secret))
+                                    android.widget.Toast.makeText(this, "توکن کپی شد؛ آن را فقط در Firebase ثبت کن.", android.widget.Toast.LENGTH_LONG).show()
+                                }
+                                .setNegativeButton("بستن", null)
+                                .show()
+                        }
+                    }
+            }
+        }
+
         addWarning(
             "در حالت رایگان، موتور تحلیل الگوریتمی فعال می‌ماند و پس از راه‌اندازی امن درگاه می‌توان از سهمیه رایگان Groq استفاده کرد. تا زمانی که نشانی سرور تنظیم و سرویس فعال نشده باشد، هیچ درخواست ابری ارسال نمی‌شود. در صورت اتمام سهمیه، برنامه به تحلیل الگوریتمی ادامه می‌دهد و به سرویس پولی سوئیچ نمی‌کند."
         )
