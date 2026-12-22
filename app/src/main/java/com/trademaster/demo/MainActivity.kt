@@ -452,7 +452,7 @@ class MainActivity : Activity() {
                         } else {
                             val tokenView = TextView(this).apply {
                                 text = secret
-                                textIsSelectable = true
+                                setTextIsSelectable(true)
                                 textSize = 14f
                                 setTextColor(Color.BLACK)
                                 setPadding(16.dp(), 12.dp(), 16.dp(), 12.dp())
