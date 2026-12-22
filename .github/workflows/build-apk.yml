@@ -26,6 +26,7 @@ on:
       - feature/mofid-readonly-provider-status
       - feature/order-approval-workflow
       - fix/ai-gateway-settings-save
+      - feature/ai-connection-diagnostic
 
 concurrency:
   group: trademaster-apk-${{ github.ref }}

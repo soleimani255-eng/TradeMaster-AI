@@ -376,6 +376,62 @@ class MainActivity : Activity() {
             }
         }
 
+        val aiTestStatus = TextView(this).apply {
+            text = "وضعیت آزمایش اتصال هنوز بررسی نشده است."
+            textSize = 14f
+            setTextColor(Color.rgb(35, 55, 75))
+            setPadding(12.dp(), 12.dp(), 12.dp(), 12.dp())
+            setBackgroundColor(Color.WHITE)
+        }
+        content.addView(aiTestStatus)
+
+        val aiTestButton = Button(this).apply {
+            text = "آزمایش اتصال هوش مصنوعی"
+            setOnClickListener {
+                val testUrl = urlInput.text?.toString()?.trim()?.trimEnd('/').orEmpty()
+                if (!testUrl.startsWith("https://", ignoreCase = true) ||
+                    testUrl.length > 300 ||
+                    testUrl.substringAfter("https://", "").isBlank() ||
+                    testUrl.substringAfter("https://", "").contains(" ")
+                ) {
+                    aiTestStatus.text = "ابتدا نشانی معتبر HTTPS سرور را وارد کنید."
+                    return@setOnClickListener
+                }
+
+                isEnabled = false
+                aiTestStatus.text = "در حال بررسی Firebase App Check، درگاه سرور و پاسخ Groq..."
+                val testSnapshot = AiMarketSnapshot(
+                    marketType = "crypto",
+                    symbol = "TEST",
+                    timeframe = "1h",
+                    baseSignal = "HOLD",
+                    baseScore = 20,
+                    indicators = emptyMap()
+                )
+                AiOpportunityService.analyze(
+                    testUrl,
+                    testSnapshot,
+                    TradeMasterFirebase.tokenProvider
+                ) { review, error ->
+                    isEnabled = true
+                    aiTestStatus.text = if (review != null) {
+                        "اتصال موفق است.\n" +
+                            "Firebase App Check، سرور و سرویس هوش مصنوعی پاسخ داده‌اند.\n" +
+                            "نتیجه آزمایشی: ${review.direction} | اولویت: ${review.priority} | امتیاز: ${review.strengthScore}\n" +
+                            review.summary
+                    } else {
+                        "آزمایش ناموفق بود:\n${error ?: "خطای نامشخص"}\n" +
+                            "این پیام برای تشخیص مسیر خطاست؛ تحلیل الگوریتمی برنامه همچنان مستقل است."
+                    }
+                }
+            }
+        }
+        val aiTestParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { setMargins(0, 4.dp(), 0, 8.dp()) }
+        content.addView(aiTestButton, aiTestParams)
+
         addWarning(
             "در حالت رایگان، موتور تحلیل الگوریتمی فعال می‌ماند و پس از راه‌اندازی امن درگاه می‌توان از سهمیه رایگان Groq استفاده کرد. تا زمانی که نشانی سرور تنظیم و سرویس فعال نشده باشد، هیچ درخواست ابری ارسال نمی‌شود. در صورت اتمام سهمیه، برنامه به تحلیل الگوریتمی ادامه می‌دهد و به سرویس پولی سوئیچ نمی‌کند."
         )
