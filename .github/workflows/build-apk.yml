@@ -175,23 +175,26 @@ jobs:
               raise SystemExit("Play Integrity import not found")
           source = source.replace(old_import, new_import, 1)
 
-          old_provider = """                FirebaseAppCheck.getInstance(firebaseApp)
-                    .installAppCheckProviderFactory(
-                        PlayIntegrityAppCheckProviderFactory.getInstance()
-                    )"""
-          new_provider = """                val appCheck = FirebaseAppCheck.getInstance(firebaseApp)
-                if (BuildConfig.APP_CHECK_DEBUG_PROVIDER) {
-                    appCheck.installAppCheckProviderFactory(
-                        DebugAppCheckProviderFactory.getInstance()
-                    )
-                } else {
-                    appCheck.installAppCheckProviderFactory(
-                        PlayIntegrityAppCheckProviderFactory.getInstance()
-                    )
-                }"""
-          if old_provider not in source:
-              raise SystemExit("App Check provider installation block not found")
-          source = source.replace(old_provider, new_provider, 1)
+          import re
+          provider_pattern = re.compile(
+              r"FirebaseAppCheck\\.getInstance\\(firebaseApp\\)\\s*"
+              r"\\.installAppCheckProviderFactory\\(\\s*"
+              r"PlayIntegrityAppCheckProviderFactory\\.getInstance\\(\\)\\s*\\)",
+              re.MULTILINE
+          )
+          new_provider = """val appCheck = FirebaseAppCheck.getInstance(firebaseApp)
+                  if (BuildConfig.APP_CHECK_DEBUG_PROVIDER) {
+                      appCheck.installAppCheckProviderFactory(
+                          DebugAppCheckProviderFactory.getInstance()
+                      )
+                  } else {
+                      appCheck.installAppCheckProviderFactory(
+                          PlayIntegrityAppCheckProviderFactory.getInstance()
+                      )
+                  }"""
+          source, replacements = provider_pattern.subn(new_provider, source, count=1)
+          if replacements != 1:
+              raise SystemExit("Expected one Play Integrity provider block; found " + str(replacements))
 
           token_anchor = "    val tokenProvider = AiAppCheckTokenProvider { callback ->"
           token_method = """    // Reads the SDK-generated debug secret for this private diagnostic build.
