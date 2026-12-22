@@ -27,6 +27,7 @@ on:
       - feature/order-approval-workflow
       - fix/ai-gateway-settings-save
       - feature/ai-connection-diagnostic
+      - feature/firebase-appcheck-debug-test
 
 concurrency:
   group: trademaster-apk-${{ github.ref }}
@@ -426,11 +427,31 @@ jobs:
           dependencies {
               implementation platform("com.google.firebase:firebase-bom:34.18.0")
               implementation "com.google.firebase:firebase-appcheck-playintegrity"
+              implementation "com.google.firebase:firebase-appcheck-debug"
           }
           EOF
 
-          echo "Firebase App Check Play Integrity dependencies configured."
+          DEBUG_PROVIDER=false
+          if [ "$GITHUB_REF" = "refs/heads/feature/firebase-appcheck-debug-test" ]; then
+            DEBUG_PROVIDER=true
+          fi
+
+          cat >> "$APP_GRADLE" <<EOF
+
+          android {
+              buildFeatures {
+                  buildConfig true
+              }
+              defaultConfig {
+                  buildConfigField "boolean", "APP_CHECK_DEBUG_PROVIDER", "$DEBUG_PROVIDER"
+              }
+          }
+          EOF
+
+          echo "Firebase App Check dependencies configured; debug provider: $DEBUG_PROVIDER."
           grep -q "firebase-appcheck-playintegrity" "$APP_GRADLE"
+          grep -q "firebase-appcheck-debug" "$APP_GRADLE"
+          grep -q "APP_CHECK_DEBUG_PROVIDER" "$APP_GRADLE"
 
       - name: Build APK with automatic retry
         env:
