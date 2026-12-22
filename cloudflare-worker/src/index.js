@@ -88,9 +88,39 @@ async function callGroq(snapshot, env, signal) {
         { role: "system", content: INSTRUCTIONS },
         { role: "user", content: JSON.stringify(snapshot) }
       ],
-      response_format: { type: "json_object" },
+      response_format: {
+        type: "json_schema",
+        json_schema: {
+          name: "trademaster_ai_review",
+          strict: true,
+          schema: {
+            type: "object",
+            properties: {
+              direction: { type: "string", enum: ["bullish", "bearish", "neutral"] },
+              strength_score: { type: "integer" },
+              priority: { type: "string", enum: ["high", "medium", "low"] },
+              summary: { type: "string" },
+              bullish_factors: { type: "array", items: { type: "string" } },
+              bearish_factors: { type: "array", items: { type: "string" } },
+              risk_factors: { type: "array", items: { type: "string" } },
+              invalidation_conditions: { type: "array", items: { type: "string" } }
+            },
+            required: [
+              "direction",
+              "strength_score",
+              "priority",
+              "summary",
+              "bullish_factors",
+              "bearish_factors",
+              "risk_factors",
+              "invalidation_conditions"
+            ],
+            additionalProperties: false
+          }
+        }
+      },
       temperature: 0.2,
-      max_tokens: 700
+      max_tokens: 1200
     }),
     signal
   });
