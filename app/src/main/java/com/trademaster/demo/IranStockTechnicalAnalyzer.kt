@@ -19,6 +19,7 @@ data class IranStockTechnicalAnalysis(
 )
 
 object IranStockTechnicalAnalyzer {
+    // Daily stock screening uses closed historical candles and never executes orders.
     fun analyze(
         instrument: IranStockInstrument,
         quote: IranStockQuote,
