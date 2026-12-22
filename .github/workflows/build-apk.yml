@@ -170,7 +170,7 @@ jobs:
               source = f.read()
 
           old_import = "import com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory"
-          new_import = old_import + "\\nimport com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory"
+          new_import = old_import + "\nimport com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory"
           if old_import not in source:
               raise SystemExit("Play Integrity import not found")
           source = source.replace(old_import, new_import, 1)
