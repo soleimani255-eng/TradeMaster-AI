@@ -5,6 +5,7 @@ import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 import com.google.firebase.appcheck.FirebaseAppCheck
 import com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory
+import com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory
 
 /**
  * Initializes Firebase App Check before any AI gateway request.
@@ -33,10 +34,17 @@ object TradeMasterFirebase {
                     ?: FirebaseApp.initializeApp(appContext, options)
                     ?: throw IllegalStateException("Firebase initialization returned no app.")
 
-                FirebaseAppCheck.getInstance(firebaseApp)
-                    .installAppCheckProviderFactory(
+                val appCheck = FirebaseAppCheck.getInstance(firebaseApp)
+                if (BuildConfig.APP_CHECK_DEBUG_PROVIDER) {
+                    // Isolated feature-branch APK only; production builds retain Play Integrity.
+                    appCheck.installAppCheckProviderFactory(
+                        DebugAppCheckProviderFactory.getInstance()
+                    )
+                } else {
+                    appCheck.installAppCheckProviderFactory(
                         PlayIntegrityAppCheckProviderFactory.getInstance()
                     )
+                }
 
                 initialized = true
                 true
