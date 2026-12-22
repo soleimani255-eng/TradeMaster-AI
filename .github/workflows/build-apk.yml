@@ -177,9 +177,9 @@ jobs:
 
           import re
           provider_pattern = re.compile(
-              r"FirebaseAppCheck\\.getInstance\\(firebaseApp\\)\\s*"
-              r"\\.installAppCheckProviderFactory\\(\\s*"
-              r"PlayIntegrityAppCheckProviderFactory\\.getInstance\\(\\)\\s*\\)",
+              r"FirebaseAppCheck\.getInstance\(firebaseApp\)\s*"
+              r"\.installAppCheckProviderFactory\(\s*"
+              r"PlayIntegrityAppCheckProviderFactory\.getInstance\(\)\s*\)",
               re.MULTILINE
           )
           new_provider = """val appCheck = FirebaseAppCheck.getInstance(firebaseApp)
