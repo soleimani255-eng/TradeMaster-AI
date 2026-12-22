@@ -441,12 +441,20 @@ class MainActivity : Activity() {
                     android.widget.Toast.LENGTH_SHORT
                 ).show()
                 appCheck.getAppCheckToken(false)
-                    .addOnCompleteListener {
+                    .addOnCompleteListener { task ->
                         val secret = TradeMasterFirebase.readDebugSecret(this)
-                        if (secret.isNullOrBlank()) {
+                        if (!task.isSuccessful) {
+                            val detail = task.exception?.localizedMessage
+                                ?: "خطای نامشخص در دریافت توکن از Firebase SDK."
+                            android.app.AlertDialog.Builder(this)
+                                .setTitle("دریافت توکن Firebase ناموفق بود")
+                                .setMessage(detail)
+                                .setPositiveButton("باشه", null)
+                                .show()
+                        } else if (secret.isNullOrBlank()) {
                             android.app.AlertDialog.Builder(this)
                                 .setTitle("توکن هنوز آماده نیست")
-                                .setMessage("توکن آزمایشی از SDK دریافت نشد. برنامه را یک‌بار ببند و باز کن و دوباره تلاش کن.")
+                                .setMessage("SDK درخواست توکن را تکمیل کرد، اما مقدار محلی توکن پیدا نشد. برای تشخیص، جزئیات ذخیره‌سازی باید بررسی شود.")
                                 .setPositiveButton("باشه", null)
                                 .show()
                         } else {
