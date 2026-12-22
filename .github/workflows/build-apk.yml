@@ -162,6 +162,63 @@ jobs:
 
           cp -f "$SOURCE_DIR"/*.kt "$TARGET_DIR/"
 
+          # Keep the debug provider opt-in to this private diagnostic branch only.
+          python3 - "$TARGET_DIR/TradeMasterFirebase.kt" <<'PY'
+          import sys
+          path = sys.argv[1]
+          with open(path, "r", encoding="utf-8") as f:
+              source = f.read()
+
+          old_import = "import com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory"
+          new_import = old_import + "\\nimport com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory"
+          if old_import not in source:
+              raise SystemExit("Play Integrity import not found")
+          source = source.replace(old_import, new_import, 1)
+
+          old_provider = """                FirebaseAppCheck.getInstance(firebaseApp)
+                    .installAppCheckProviderFactory(
+                        PlayIntegrityAppCheckProviderFactory.getInstance()
+                    )"""
+          new_provider = """                val appCheck = FirebaseAppCheck.getInstance(firebaseApp)
+                if (BuildConfig.APP_CHECK_DEBUG_PROVIDER) {
+                    appCheck.installAppCheckProviderFactory(
+                        DebugAppCheckProviderFactory.getInstance()
+                    )
+                } else {
+                    appCheck.installAppCheckProviderFactory(
+                        PlayIntegrityAppCheckProviderFactory.getInstance()
+                    )
+                }"""
+          if old_provider not in source:
+              raise SystemExit("App Check provider installation block not found")
+          source = source.replace(old_provider, new_provider, 1)
+
+          token_anchor = "    val tokenProvider = AiAppCheckTokenProvider { callback ->"
+          token_method = """    // Reads the SDK-generated debug secret for this private diagnostic build.
+    // The preference key is an SDK internal convention and must be revalidated on SDK upgrades.
+    fun readDebugSecret(context: Context): String? {
+        if (!BuildConfig.APP_CHECK_DEBUG_PROVIDER) return null
+        return try {
+            val app = FirebaseApp.getInstance()
+            val prefsName = "com.google.firebase.appcheck.debug.store.\\u0024{app.persistenceKey}"
+            context.applicationContext
+                .getSharedPreferences(prefsName, Context.MODE_PRIVATE)
+                .getString("com.google.firebase.appcheck.debug.DEBUG_SECRET", null)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+"""
+          if token_anchor not in source:
+              raise SystemExit("Token provider anchor not found")
+          source = source.replace(token_anchor, token_method + token_anchor, 1)
+
+          with open(path, "w", encoding="utf-8") as f:
+              f.write(source)
+          print("Private App Check debug provider patch applied.")
+          PY
+
           echo "===== KOTLIN FILES ====="
           ls -la "$TARGET_DIR"
 
