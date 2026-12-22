@@ -6,6 +6,7 @@ on:
       - feature/firebase-appcheck-debug-test
     paths:
       - .github/workflows/actions-diagnostic.yml
+      - actions-diagnostic-trigger.txt
   workflow_dispatch:
 
 permissions:
