@@ -13,20 +13,24 @@ permissions:
 
 jobs:
   runner-diagnostic:
-    name: Verify GitHub Actions runner
+    name: Verify GitHub Actions runner and validate APK workflow
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 5
     steps:
-      - name: Confirm workflow started
-        run: |
-          echo "ACTIONS_DIAGNOSTIC_STARTED"
-          echo "Repository: $GITHUB_REPOSITORY"
-          echo "Branch: $GITHUB_REF"
-          echo "Commit: $GITHUB_SHA"
+      - name: Checkout repository
+        uses: actions/checkout@v4
       - name: Confirm runner execution
         run: |
           echo "ACTIONS_RUNNER_OK"
           uname -a
           python3 --version
-      - name: Finish diagnostic
-        run: echo "ACTIONS_DIAGNOSTIC_FINISHED"
+      - name: Install actionlint
+        run: |
+          set -e
+          go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - name: Validate APK workflow syntax
+        run: |
+          set -e
+          actionlint -color .github/workflows/build-apk.yml
+          echo "BUILD_APK_WORKFLOW_SYNTAX_OK"
