@@ -2,6 +2,7 @@
 name: Build TradeMaster AI APK
 # Trigger rebuild after splash theme attribute fix
 # Includes clean Iranian portfolio integration validation.
+# Isolated real-market AI feature branch uses Firebase App Check Debug provider for validation only.
 
 on:
   workflow_dispatch:
