@@ -321,22 +321,59 @@ class MainActivity : Activity() {
         content.addView(urlInput)
 
         addActionButton("ذخیره نشانی سرور") {
-            val value = urlInput.text.toString().trim().trimEnd('/')
-            if (value.isNotEmpty() &&
-                (!value.startsWith("https://") || value.length > 300)
-            ) {
-                addWarning("نشانی باید با https:// شروع شود و معتبر باشد.")
-                return@addActionButton
-            }
-            prefs.edit().putString(aiGatewayUrlKey, value).apply()
-            addCard(
-                "تنظیمات ذخیره شد",
-                if (value.isBlank()) {
-                    "اتصال AI غیرفعال است؛ موتور تحلیل الگوریتمی همچنان فعال می‌ماند."
-                } else {
-                    "نشانی ذخیره شد. بازبینی AI فقط برای دو فرصت برترِ تأییدشده و در اسکن دستی درخواست می‌شود."
+            try {
+                val value = urlInput.text?.toString()?.trim()?.trimEnd('/').orEmpty()
+                if (value.isNotEmpty() &&
+                    (!value.startsWith("https://", ignoreCase = true) ||
+                        value.length > 300 ||
+                        value.substringAfter("https://", "").isBlank() ||
+                        value.substringAfter("https://", "").contains(" "))
+                ) {
+                    android.widget.Toast.makeText(
+                        this,
+                        "نشانی نامعتبر است؛ آدرس کامل HTTPS را وارد کن.",
+                        android.widget.Toast.LENGTH_LONG
+                    ).show()
+                    return@addActionButton
                 }
-            )
+
+                val saved = prefs.edit()
+                    .putString(aiGatewayUrlKey, value)
+                    .commit()
+
+                if (!saved) {
+                    android.widget.Toast.makeText(
+                        this,
+                        "ذخیره‌سازی انجام نشد؛ دوباره تلاش کن.",
+                        android.widget.Toast.LENGTH_LONG
+                    ).show()
+                    return@addActionButton
+                }
+
+                android.widget.Toast.makeText(
+                    this,
+                    if (value.isBlank()) "نشانی سرور پاک شد." else "نشانی سرور با موفقیت ذخیره شد.",
+                    android.widget.Toast.LENGTH_LONG
+                ).show()
+
+                android.app.AlertDialog.Builder(this)
+                    .setTitle("ذخیره تنظیمات")
+                    .setMessage(
+                        if (value.isBlank()) {
+                            "اتصال ابری غیرفعال است؛ تحلیل الگوریتمی همچنان فعال می‌ماند."
+                        } else {
+                            "نشانی سرور ذخیره شد. برای استفاده از Groq، اسکن دستی فرصت‌های معاملاتی را اجرا کن."
+                        }
+                    )
+                    .setPositiveButton("متوجه شدم", null)
+                    .show()
+            } catch (error: Exception) {
+                android.widget.Toast.makeText(
+                    this,
+                    "خطا هنگام ذخیره نشانی: ${error.localizedMessage ?: "نامشخص"}",
+                    android.widget.Toast.LENGTH_LONG
+                ).show()
+            }
         }
 
         addWarning(
