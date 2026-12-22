@@ -127,10 +127,81 @@ class IranStockScreen(
                     addTextTo(resultArea, "قیمت پایانی آخرین روز در تاریخچه: ${IranStockMarketData.formatRial(candles.last().close)} ریال", 13f)
                     addTextTo(
                         resultArea,
-                        "توجه: پیش از صدور سیگنال تکنیکال باید تعدیل افزایش سرمایه و سود نقدی و کیفیت تاریخچه بررسی شود؛ فعلاً این صفحه فقط داده خام را نمایش می‌دهد.",
+                        "توجه: تاریخچه TSETMC ممکن است تعدیل‌نشده باشد؛ تحلیل تکنیکال زیر صرفاً غربالگری اولیه است و اثر افزایش سرمایه، سود نقدی، صف، دامنه نوسان و نقدشوندگی را کامل مدل نمی‌کند.",
                         12f,
                         color = Color.rgb(150, 85, 20)
                     )
+                    val technical = IranStockTechnicalAnalyzer.analyze(instrument, quote, candles)
+                    if (technical == null) {
+                        addTextTo(resultArea, "تحلیل تکنیکال انجام نشد؛ داده‌های معتبر کافی نبود.", 13f,
+                            color = Color.rgb(170, 80, 20))
+                    } else {
+                        val directionName = when (technical.direction) {
+                            "bullish" -> "صعودی"
+                            "bearish" -> "نزولی"
+                            else -> "خنثی"
+                        }
+                        addTextTo(resultArea, "========== غربالگری تکنیکال روزانه ==========", 16f, true)
+                        addTextTo(resultArea, "جهت: $directionName | سیگنال پایه: ${technical.baseSignal}", 14f, true)
+                        addTextTo(resultArea, "امتیاز کیفی الگوریتم: ${technical.score} از ۱۰۰ (احتمال سود نیست)", 14f)
+                        addTextTo(resultArea, technical.summary, 13f)
+                        addTextTo(resultArea,
+                            "SMA20: ${IranStockTechnicalAnalyzer.format(technical.sma20)} | SMA50: ${IranStockTechnicalAnalyzer.format(technical.sma50)}\n" +
+                            "RSI14: ${IranStockTechnicalAnalyzer.format(technical.rsi)} | MACD: ${IranStockTechnicalAnalyzer.format(technical.macd)} | Signal: ${IranStockTechnicalAnalyzer.format(technical.macdSignal)}\n" +
+                            "نسبت حجم به میانگین ۲۰روزه: ${IranStockTechnicalAnalyzer.format(technical.volumeRatio)}\n" +
+                            "مومنتوم ۵روزه: ${IranStockTechnicalAnalyzer.format(technical.momentumPercent)}٪", 13f)
+                        val aiButton = Button(activity).apply {
+                            text = "بازبینی همین تحلیل با هوش مصنوعی"
+                            setOnClickListener {
+                                isEnabled = false
+                                addTextTo(resultArea, "در حال ارسال داده‌های واقعی نماد به هوش مصنوعی...", 13f)
+                                val aiUrl = activity.getSharedPreferences(
+                                    "trademaster_ai_settings", Activity.MODE_PRIVATE
+                                ).getString("gateway_url", "")?.trim().orEmpty()
+                                if (!aiUrl.startsWith("https://")) {
+                                    isEnabled = true
+                                    addTextTo(resultArea, "نشانی امن سرویس AI تنظیم نشده است؛ ابتدا از تنظیمات هوش مصنوعی آن را ذخیره کنید.", 13f,
+                                        color = Color.rgb(170, 80, 20))
+                                    return@setOnClickListener
+                                }
+                                AiOpportunityService.analyze(
+                                    aiUrl,
+                                    technical.snapshot,
+                                    TradeMasterFirebase.tokenProvider
+                                ) { review, aiError ->
+                                    isEnabled = true
+                                    if (review == null) {
+                                        addTextTo(resultArea, "بازبینی هوش مصنوعی انجام نشد: ${aiError ?: "خطای نامشخص"}\nتحلیل الگوریتمی بالا بدون تغییر باقی مانده است.", 13f,
+                                            color = Color.rgb(170, 80, 20))
+                                    } else {
+                                        val aiDirection = when (review.direction) {
+                                            "bullish" -> "صعودی"
+                                            "bearish" -> "نزولی"
+                                            else -> "خنثی"
+                                        }
+                                        val priority = when (review.priority) {
+                                            "high" -> "بالا"
+                                            "medium" -> "متوسط"
+                                            else -> "پایین"
+                                        }
+                                        val details = buildString {
+                                            append("========== بازبینی هوش مصنوعی ==========")
+                                            append("\nجهت ارزیابی: $aiDirection | اولویت: $priority")
+                                            append("\nامتیاز کیفی AI: ${review.strengthScore} از ۱۰۰")
+                                            append("\nجمع‌بندی: ${review.summary}")
+                                            if (review.bullishFactors.isNotEmpty()) append("\nعوامل مثبت: ${review.bullishFactors.joinToString("؛ ")}")
+                                            if (review.bearishFactors.isNotEmpty()) append("\nعوامل منفی: ${review.bearishFactors.joinToString("؛ ")}")
+                                            if (review.riskFactors.isNotEmpty()) append("\nریسک‌ها: ${review.riskFactors.joinToString("؛ ")}")
+                                            if (review.invalidationConditions.isNotEmpty()) append("\nشرایط بی‌اعتبارشدن: ${review.invalidationConditions.joinToString("؛ ")}")
+                                            append("\n\nAI حق ارتقای سیگنال الگوریتمی ضعیف یا اجرای سفارش را ندارد. امتیازها احتمال سود نیستند.")
+                                        }
+                                        addTextTo(resultArea, details, 13f, color = Color.rgb(35, 75, 120))
+                                    }
+                                }
+                            }
+                        }
+                        resultArea?.addView(aiButton, matchWrap())
+                    }
                 }
                 statusView?.text = "اطلاعات ${instrument.symbol} دریافت شد."
             }
