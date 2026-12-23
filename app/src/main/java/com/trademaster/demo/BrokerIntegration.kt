@@ -213,7 +213,6 @@ class BrokerIntegrationScreen(
             12f,
             color = Color.rgb(145, 75, 20)
         )
-        addButton("بازگشت به صفحه اصلی") { onBack() }
     }
 
     private fun renderAccounts() {
