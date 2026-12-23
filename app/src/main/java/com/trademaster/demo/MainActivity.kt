@@ -585,9 +585,9 @@ class MainActivity : Activity() {
         val aiTestStatus = TextView(this).apply {
             text = "وضعیت آزمایش اتصال هنوز بررسی نشده است."
             textSize = 14f
-            setTextColor(Color.rgb(35, 55, 75))
+            setTextColor(TradeMasterTheme.text(this@MainActivity))
             setPadding(12.dp(), 12.dp(), 12.dp(), 12.dp())
-            setBackgroundColor(Color.WHITE)
+            setBackgroundColor(TradeMasterTheme.surface(this@MainActivity))
         }
         content.addView(aiTestStatus)
 
@@ -720,12 +720,14 @@ class MainActivity : Activity() {
             setText("10000")
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
             textSize = 15f
+            TradeMasterTheme.styleInput(this@MainActivity, this)
         }
         val riskInput = EditText(this).apply {
             hint = "ریسک هر معامله (درصد)"
             setText("1")
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
             textSize = 15f
+            TradeMasterTheme.styleInput(this@MainActivity, this)
         }
         content.addView(capitalInput)
         content.addView(riskInput)
@@ -733,9 +735,9 @@ class MainActivity : Activity() {
         val status = TextView(this).apply {
             text = "برای شروع، رمزارز و بازه زمانی را انتخاب کنید."
             textSize = 15f
-            setTextColor(Color.rgb(25, 45, 70))
+            setTextColor(TradeMasterTheme.text(this@MainActivity))
             setPadding(16.dp(), 18.dp(), 16.dp(), 18.dp())
-            setBackgroundColor(Color.WHITE)
+            setBackgroundColor(TradeMasterTheme.surface(this@MainActivity))
         }
         content.addView(status)
 
@@ -853,9 +855,9 @@ class MainActivity : Activity() {
         val statusView = TextView(this).apply {
             text = "در حال آماده‌سازی تحلیل زنده..."
             textSize = 15f
-            setTextColor(Color.rgb(25, 45, 70))
+            setTextColor(TradeMasterTheme.text(this@MainActivity))
             setPadding(16.dp(), 18.dp(), 16.dp(), 18.dp())
-            setBackgroundColor(Color.WHITE)
+            setBackgroundColor(TradeMasterTheme.surface(this@MainActivity))
         }
         content.addView(statusView)
 
@@ -1097,7 +1099,7 @@ class MainActivity : Activity() {
 
         val resultView = TextView(this).apply {
             textSize = 15f
-            setTextColor(Color.rgb(25, 45, 70))
+            setTextColor(TradeMasterTheme.text(this@MainActivity))
             setPadding(12.dp(), 16.dp(), 12.dp(), 16.dp())
         }
 
@@ -1182,7 +1184,7 @@ class MainActivity : Activity() {
         val label = TextView(this).apply {
             text = title
             textSize = 14f
-            setTextColor(Color.rgb(30, 45, 65))
+            setTextColor(TradeMasterTheme.text(this@MainActivity))
         }
 
         content.addView(label)
@@ -1197,6 +1199,7 @@ class MainActivity : Activity() {
 
             setText(defaultValue)
             textSize = 16f
+            TradeMasterTheme.styleInput(this@MainActivity, this)
         }
 
         content.addView(input)
@@ -1548,9 +1551,9 @@ class MainActivity : Activity() {
         val statusView = TextView(this).apply {
             text = "آماده‌سازی اسکن بازار..."
             textSize = 15f
-            setTextColor(Color.rgb(25, 45, 70))
+            setTextColor(TradeMasterTheme.text(this@MainActivity))
             setPadding(16.dp(), 18.dp(), 16.dp(), 18.dp())
-            setBackgroundColor(Color.WHITE)
+            setBackgroundColor(TradeMasterTheme.surface(this@MainActivity))
         }
         content.addView(statusView)
         autoMonitorStatusView = statusView
@@ -1910,9 +1913,9 @@ class MainActivity : Activity() {
         val marketView = TextView(this).apply {
             text = "در حال آماده‌سازی بازار..."
             textSize = 15f
-            setTextColor(Color.rgb(25, 45, 70))
+            setTextColor(TradeMasterTheme.text(this@MainActivity))
             setPadding(16.dp(), 18.dp(), 16.dp(), 18.dp())
-            setBackgroundColor(Color.WHITE)
+            setBackgroundColor(TradeMasterTheme.surface(this@MainActivity))
         }
         val marketParams = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
