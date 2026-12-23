@@ -28,8 +28,12 @@ data class Trade(
     val exitPrice: Double,
     val profitLoss: Double,
     val date: String,
-    val closedAtMillis: Long = 0L
-)
+    val closedAtMillis: Long = 0L,
+    val fees: Double = 0.0
+) {
+    val netProfitLoss: Double
+        get() = profitLoss - fees
+}
 
 object TradeManager {
 
@@ -69,7 +73,8 @@ object TradeManager {
                         exitPrice = item.optDouble("exit", 0.0),
                         profitLoss = item.optDouble("pnl", 0.0),
                         date = item.optString("date", ""),
-                        closedAtMillis = item.optLong("closedAtMillis", 0L)
+                        closedAtMillis = item.optLong("closedAtMillis", 0L),
+                        fees = item.optDouble("fees", 0.0)
                     )
                 )
             } catch (_: Exception) {
@@ -130,9 +135,10 @@ object TradeManager {
     fun closeTrade(
         prefs: android.content.SharedPreferences,
         id: Long,
-        exitPrice: Double
+        exitPrice: Double,
+        fees: Double = 0.0
     ): Boolean {
-        if (!exitPrice.isFinite() || exitPrice <= 0.0) return false
+        if (!exitPrice.isFinite() || exitPrice <= 0.0 || !fees.isFinite() || fees < 0.0) return false
 
         val trades = getTrades(prefs).toMutableList()
         val index = trades.indexOfFirst {
@@ -155,7 +161,8 @@ object TradeManager {
             status = TradeStatus.CLOSED,
             exitPrice = exitPrice,
             profitLoss = pnl,
-            closedAtMillis = System.currentTimeMillis()
+            closedAtMillis = System.currentTimeMillis(),
+            fees = fees
         )
 
         save(prefs, trades)
@@ -206,6 +213,7 @@ object TradeManager {
                     put("pnl", trade.profitLoss)
                     put("date", trade.date)
                     put("closedAtMillis", trade.closedAtMillis)
+                    put("fees", trade.fees)
                 }
             )
         }
