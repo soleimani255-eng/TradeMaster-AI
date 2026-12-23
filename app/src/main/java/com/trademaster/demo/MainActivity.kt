@@ -255,6 +255,8 @@ class MainActivity : Activity() {
     // این تابع عمومی است تا TradeScreen بتواند آن را فراخوانی کند.
     fun showHome() {
 
+        // Explicit navigation to the dashboard starts a fresh back stack.
+        screenBackStack.clear()
         setupScreen("داشبورد")
 
         addCard(
