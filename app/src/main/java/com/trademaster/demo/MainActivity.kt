@@ -2108,7 +2108,7 @@ class MainActivity : Activity() {
             val w = width.toFloat()
             val h = height.toFloat()
 
-            canvas.drawColor(Color.WHITE)
+            canvas.drawColor(TradeMasterTheme.surface(this@MainActivity))
 
             if (values.size < 2) return
 
@@ -2122,7 +2122,7 @@ class MainActivity : Activity() {
             val top = 25f
             val bottom = h - 30f
 
-            paint.color = Color.LTGRAY
+            paint.color = TradeMasterTheme.border(this@MainActivity)
             paint.strokeWidth = 1f
             paint.style = Paint.Style.STROKE
 
@@ -2161,14 +2161,14 @@ class MainActivity : Activity() {
                 }
             }
 
-            paint.color = Color.rgb(20, 110, 190)
+            paint.color = TradeMasterTheme.accent(this@MainActivity)
             paint.strokeWidth = 4f
             paint.style = Paint.Style.STROKE
 
             canvas.drawPath(path, paint)
 
             paint.style = Paint.Style.FILL
-            paint.color = Color.rgb(20, 42, 75)
+            paint.color = TradeMasterTheme.text(this@MainActivity)
             paint.textSize = 11.dp().toFloat()
 
             canvas.drawText(
@@ -2209,7 +2209,7 @@ class MainActivity : Activity() {
             val w = width.toFloat()
             val h = height.toFloat()
 
-            canvas.drawColor(Color.WHITE)
+            canvas.drawColor(TradeMasterTheme.surface(this@MainActivity))
 
             if (values.size < 2) return
 
@@ -2223,7 +2223,7 @@ class MainActivity : Activity() {
             val top = 35f
             val bottom = h - 25f
 
-            paint.color = Color.LTGRAY
+            paint.color = TradeMasterTheme.border(this@MainActivity)
             paint.strokeWidth = 1f
             paint.style = Paint.Style.STROKE
 
@@ -2262,14 +2262,14 @@ class MainActivity : Activity() {
                 }
             }
 
-            paint.color = Color.rgb(220, 125, 35)
+            paint.color = TradeMasterTheme.caution(this@MainActivity)
             paint.strokeWidth = 3f
             paint.style = Paint.Style.STROKE
 
             canvas.drawPath(path, paint)
 
             paint.style = Paint.Style.FILL
-            paint.color = Color.rgb(25, 55, 90)
+            paint.color = TradeMasterTheme.text(this@MainActivity)
             paint.textSize = 13.dp().toFloat()
 
             canvas.drawText(
