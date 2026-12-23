@@ -162,8 +162,7 @@ class AutomatedTradingControlScreen(
         container.addView(Button(activity).apply {
             text = label
             isAllCaps = false
-            setTextColor(TradeMasterTheme.text(activity))
-            backgroundTintList = android.content.res.ColorStateList.valueOf(TradeMasterTheme.surface(activity))
+            TradeMasterTheme.styleButton(activity, this)
             setOnClickListener { action() }
         }, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
