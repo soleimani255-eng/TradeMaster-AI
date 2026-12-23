@@ -442,7 +442,7 @@ class TradeScreen(
 
         card.addView(heading)
         card.addView(body)
-        ReportCopy.addCopyButton(activity, card, { "$title\\n$message" })
+        ReportCopy.addCopyButton(activity, card, { "$title\n$message" })
 
         val params = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
