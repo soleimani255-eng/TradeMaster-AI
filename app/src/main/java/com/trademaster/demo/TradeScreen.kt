@@ -720,7 +720,7 @@ class TradeScreen(
             this.text = text
             isAllCaps = false
             setTextColor(TradeMasterTheme.text(activity))
-            backgroundTintList = android.content.res.ColorStateList.valueOf(TradeMasterTheme.surface(activity))
+            TradeMasterTheme.styleButton(activity, this)
             setOnClickListener { action() }
         }
 
