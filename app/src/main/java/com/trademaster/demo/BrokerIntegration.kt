@@ -173,6 +173,7 @@ class BrokerIntegrationScreen(
     private fun addButton(label: String, action: () -> Unit) {
         root.addView(Button(context).apply {
             text = label
+            TradeMasterTheme.styleButton(context, this)
             setOnClickListener { action() }
         }, matchWrap())
     }

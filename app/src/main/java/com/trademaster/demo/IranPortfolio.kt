@@ -251,8 +251,7 @@ class IranPortfolioScreen(
         root.addView(Button(context).apply {
             text = label
             isAllCaps = false
-            setTextColor(TradeMasterTheme.text(context))
-            backgroundTintList = android.content.res.ColorStateList.valueOf(TradeMasterTheme.surface(context))
+            TradeMasterTheme.styleButton(context, this)
             setOnClickListener { action() }
         })
     }

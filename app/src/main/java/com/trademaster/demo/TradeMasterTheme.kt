@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.widget.EditText
+import android.widget.Button
 
 /** Shared light/dark palette for the app's native Android screens. */
 object TradeMasterTheme {
@@ -55,6 +56,24 @@ object TradeMasterTheme {
                 border(context)
             )
         }
+
+    fun styleButton(context: Context, button: Button) {
+        val density = context.resources.displayMetrics.density
+        button.isAllCaps = false
+        button.textSize = 14f
+        button.setTextColor(Color.rgb(7, 35, 48))
+        button.typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
+        button.gravity = android.view.Gravity.CENTER
+        button.minHeight = (52 * density).toInt()
+        button.setPadding((18 * density).toInt(), (12 * density).toInt(), (18 * density).toInt(), (12 * density).toInt())
+        button.background = GradientDrawable().apply {
+            setColor(accent(context))
+            cornerRadius = 15f * density
+            setStroke((density).toInt().coerceAtLeast(1), if (dark(context)) Color.rgb(75, 220, 205) else Color.rgb(20, 150, 143))
+        }
+        button.elevation = 2f * density
+        button.stateListAnimator = null
+    }
 
     fun styleInput(context: Context, input: EditText) {
         input.setTextColor(text(context))

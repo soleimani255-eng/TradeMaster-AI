@@ -1298,12 +1298,7 @@ class MainActivity : Activity() {
             this.text = text
             isAllCaps = false
             textSize = 14f
-            setTextColor(Color.WHITE)
-            backgroundTintList = android.content.res.ColorStateList.valueOf(
-                if (isDarkTheme()) Color.rgb(26, 132, 135) else Color.rgb(25, 91, 116)
-            )
-            minHeight = 50.dp()
-            setPadding(14.dp(), 10.dp(), 14.dp(), 10.dp())
+            TradeMasterTheme.styleButton(this@MainActivity, this)
             setOnClickListener { action() }
         }
 
