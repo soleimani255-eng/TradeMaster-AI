@@ -45,6 +45,11 @@ class MainActivity : Activity() {
 
     private lateinit var content: LinearLayout
 
+    // Back navigation keeps the previous screen view and its current UI state.
+    private val screenBackStack = mutableListOf<Pair<String, View>>()
+    private var currentScreenTitle: String? = null
+    private var lastBackPressedAt = 0L
+
     private val mainHandler = Handler(Looper.getMainLooper())
     private var opportunityScanId = 0
     private var autoMonitorEnabled = false
@@ -74,6 +79,37 @@ class MainActivity : Activity() {
         showHome()
     }
 
+    override fun onBackPressed() {
+        if (screenBackStack.isNotEmpty()) {
+            mainHandler.removeCallbacks(autoMonitorRunnable)
+            autoMonitorEnabled = false
+            autoMonitorStatusView = null
+
+            val previous = screenBackStack.removeAt(screenBackStack.lastIndex)
+            currentScreenTitle = previous.first
+            setContentView(previous.second)
+            previous.second.requestApplyInsets()
+            return
+        }
+
+        if (currentScreenTitle != "داشبورد") {
+            showHome()
+            return
+        }
+
+        val now = System.currentTimeMillis()
+        if (now - lastBackPressedAt <= 2000L) {
+            finish()
+        } else {
+            lastBackPressedAt = now
+            android.widget.Toast.makeText(
+                this,
+                "برای خروج، دوباره دکمه بازگشت را بزنید.",
+                android.widget.Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
     @Deprecated("Deprecated in Android API; retained for document picker compatibility")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
@@ -94,6 +130,17 @@ class MainActivity : Activity() {
     }
 
     private fun setupScreen(title: String) {
+        val oldTitle = currentScreenTitle
+        if (oldTitle != null && oldTitle != title) {
+            val contentRoot = findViewById<android.view.ViewGroup>(android.R.id.content)
+            val previousView = contentRoot?.getChildAt(0)
+            if (previousView != null) {
+                screenBackStack.add(oldTitle to previousView)
+                if (screenBackStack.size > 20) screenBackStack.removeAt(0)
+            }
+        }
+        currentScreenTitle = title
+        lastBackPressedAt = 0L
         // با جابه‌جایی به صفحه‌ای دیگر، پایش دوره‌ای متوقف می‌شود.
         mainHandler.removeCallbacks(autoMonitorRunnable)
         autoMonitorEnabled = false
