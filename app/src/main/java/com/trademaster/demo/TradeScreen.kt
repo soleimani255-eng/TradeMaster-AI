@@ -171,9 +171,10 @@ class TradeScreen(
             "میانگین سود و زیان: ${formatMoney(averageProfitLoss)}\n" +
             "میانگین معامله سودده: ${formatMoney(averageWin)}\n" +
             "میانگین معامله زیان‌ده: ${formatMoney(averageLoss)}\n" +
-            "Profit Factor: $profitFactor\n" +
-            "بهترین معامله: ${formatMoney(bestTrade)}\n" +
-            "بدترین معامله: ${formatMoney(worstTrade)}"
+                        "Profit Factor: $profitFactor\n" +
+            "مجموع کارمزدهای ثبت‌شده: ${formatMoney(totalFees)}\n" +
+            "بهترین معامله خالص: ${formatMoney(bestTrade)}\n" +
+            "بدترین معامله خالص: ${formatMoney(worstTrade)}"
 
         addCard("عملکرد معاملاتی", message)
     }
