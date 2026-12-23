@@ -45,6 +45,7 @@ class IranStockScreen(
 
         val searchButton = Button(activity).apply {
             text = "جستجوی نماد"
+            TradeMasterTheme.styleButton(activity, this)
             setOnClickListener { search(searchInput.text.toString()) }
         }
         container.addView(searchButton, matchWrap())
@@ -151,6 +152,7 @@ class IranStockScreen(
                             "مومنتوم ۵روزه: ${IranStockTechnicalAnalyzer.format(technical.momentumPercent)}٪", 13f)
                         val aiButton = Button(activity).apply {
                             text = "بازبینی همین تحلیل با هوش مصنوعی"
+                            TradeMasterTheme.styleButton(activity, this)
                             setOnClickListener {
                                 isEnabled = false
                                 addTextTo(resultArea, "در حال ارسال داده‌های واقعی نماد به هوش مصنوعی...", 13f)
@@ -301,8 +303,7 @@ class IranStockScreen(
     private fun addButton(text: String, action: () -> Unit) {
         val button = Button(activity).apply {
             this.text = text
-            setTextColor(TradeMasterTheme.text(activity))
-            backgroundTintList = android.content.res.ColorStateList.valueOf(TradeMasterTheme.surface(activity))
+            TradeMasterTheme.styleButton(activity, this)
             setOnClickListener { action() }
         }
         container.addView(button, matchWrap())
