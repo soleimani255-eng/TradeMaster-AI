@@ -95,7 +95,7 @@ class IranStockScreen(
         IranStockMarketData.fetchQuote(instrument.insCode) { quote, quoteError ->
             if (quoteError != null || quote == null) {
                 addTextTo(resultArea, "دریافت قیمت ناموفق بود: ${quoteError ?: "خطای نامشخص"}", 13f,
-                    color = Color.RED)
+                    color = TradeMasterTheme.danger(activity))
                 statusView?.text = "خطا در دریافت قیمت"
                 return@fetchQuote
             }
@@ -104,8 +104,8 @@ class IranStockScreen(
             addTextTo(resultArea, "بازار: ${instrument.market} | وضعیت نماد: ${quote.state}", 13f)
             addTextTo(resultArea, "آخرین معامله: ${IranStockMarketData.formatRial(quote.lastPrice)} ریال", 16f, true)
             addTextTo(resultArea, "قیمت پایانی: ${IranStockMarketData.formatRial(quote.closingPrice)} ریال", 15f)
-            val changeColor = if (quote.changePercent > 0) Color.rgb(20, 135, 75)
-                else if (quote.changePercent < 0) Color.rgb(190, 45, 45) else TradeMasterTheme.secondary(activity)
+            val changeColor = if (quote.changePercent > 0) TradeMasterTheme.success(activity)
+                else if (quote.changePercent < 0) TradeMasterTheme.danger(activity) else TradeMasterTheme.secondary(activity)
             addTextTo(
                 resultArea,
                 "تغییر: ${IranStockMarketData.formatRial(quote.priceChange)} ریال  |  ${String.format(java.util.Locale.US, "%.2f", quote.changePercent)}٪",
