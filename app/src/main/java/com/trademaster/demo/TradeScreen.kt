@@ -194,7 +194,7 @@ class TradeScreen(
                     symbol,
                     "تعداد معاملات بسته‌شده: ${items.size}\n" +
                         "سودده: $wins | درصد برد: ${formatMoney(winRate)}٪\n" +
-                        "سود و زیان خالص ثبت‌شده: ${formatMoney(netPnl)}\n" +
+                        "سود و زیان ثبت‌شده (قبل از هزینه‌ها): ${formatMoney(netPnl)}\n" +
                         "میانگین هر معامله: ${formatMoney(average)}"
                 )
             }
@@ -209,12 +209,15 @@ class TradeScreen(
         calendar.set(Calendar.MINUTE, 0)
         calendar.set(Calendar.SECOND, 0)
         calendar.set(Calendar.MILLISECOND, 0)
-        val todayStart = calendar.timeInMillis
-        val dayMillis = 24L * 60L * 60L * 1000L
         val dateFormat = SimpleDateFormat("MM/dd", Locale.getDefault())
         val lines = (6 downTo 0).map { offset ->
-            val start = todayStart - offset * dayMillis
-            val end = start + dayMillis
+            val day = (calendar.clone() as Calendar).apply {
+                add(Calendar.DAY_OF_YEAR, -offset)
+            }
+            val start = day.timeInMillis
+            val end = (day.clone() as Calendar).apply {
+                add(Calendar.DAY_OF_YEAR, 1)
+            }.timeInMillis
             val dailyTrades = knownCloseTimes.filter {
                 it.closedAtMillis >= start && it.closedAtMillis < end
             }
