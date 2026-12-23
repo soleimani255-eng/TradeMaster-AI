@@ -105,7 +105,7 @@ class IranStockScreen(
             addTextTo(resultArea, "آخرین معامله: ${IranStockMarketData.formatRial(quote.lastPrice)} ریال", 16f, true)
             addTextTo(resultArea, "قیمت پایانی: ${IranStockMarketData.formatRial(quote.closingPrice)} ریال", 15f)
             val changeColor = if (quote.changePercent > 0) Color.rgb(20, 135, 75)
-                else if (quote.changePercent < 0) Color.rgb(190, 45, 45) else Color.DKGRAY
+                else if (quote.changePercent < 0) Color.rgb(190, 45, 45) else TradeMasterTheme.secondary(activity)
             addTextTo(
                 resultArea,
                 "تغییر: ${IranStockMarketData.formatRial(quote.priceChange)} ریال  |  ${String.format(java.util.Locale.US, "%.2f", quote.changePercent)}٪",
@@ -120,7 +120,7 @@ class IranStockScreen(
             IranStockMarketData.fetchDailyHistory(instrument.insCode, 250) { candles, historyError ->
                 if (historyError != null || candles == null) {
                     addTextTo(resultArea, "تاریخچه دریافت نشد: ${historyError ?: "خطای نامشخص"}", 13f,
-                        color = Color.rgb(170, 80, 20))
+                        color = TradeMasterTheme.warningText(activity))
                 } else {
                     addTextTo(resultArea, "تاریخچه معتبر دریافت‌شده: ${candles.size} روز معاملاتی", 14f, true)
                     addTextTo(resultArea, "آخرین تاریخ ثبت‌شده: ${candles.last().date}", 13f)
@@ -129,12 +129,12 @@ class IranStockScreen(
                         resultArea,
                         "توجه: تاریخچه TSETMC ممکن است تعدیل‌نشده باشد؛ تحلیل تکنیکال زیر صرفاً غربالگری اولیه است و اثر افزایش سرمایه، سود نقدی، صف، دامنه نوسان و نقدشوندگی را کامل مدل نمی‌کند.",
                         12f,
-                        color = Color.rgb(150, 85, 20)
+                        color = TradeMasterTheme.warningText(activity)
                     )
                     val technical = IranStockTechnicalAnalyzer.analyze(instrument, quote, candles)
                     if (technical == null) {
                         addTextTo(resultArea, "تحلیل تکنیکال انجام نشد؛ داده‌های معتبر کافی نبود.", 13f,
-                            color = Color.rgb(170, 80, 20))
+                            color = TradeMasterTheme.warningText(activity))
                     } else {
                         val directionName = when (technical.direction) {
                             "bullish" -> "صعودی"
@@ -161,7 +161,7 @@ class IranStockScreen(
                                 if (!aiUrl.startsWith("https://")) {
                                     isEnabled = true
                                     addTextTo(resultArea, "نشانی امن سرویس AI تنظیم نشده است؛ ابتدا از تنظیمات هوش مصنوعی آن را ذخیره کنید.", 13f,
-                                        color = Color.rgb(170, 80, 20))
+                                        color = TradeMasterTheme.warningText(activity))
                                     return@setOnClickListener
                                 }
                                 AiOpportunityService.analyze(
@@ -172,7 +172,7 @@ class IranStockScreen(
                                     isEnabled = true
                                     if (review == null) {
                                         addTextTo(resultArea, "بازبینی هوش مصنوعی انجام نشد: ${aiError ?: "خطای نامشخص"}\nتحلیل الگوریتمی بالا بدون تغییر باقی مانده است.", 13f,
-                                            color = Color.rgb(170, 80, 20))
+                                            color = TradeMasterTheme.warningText(activity))
                                     } else {
                                         val aiDirection = when (review.direction) {
                                             "bullish" -> "صعودی"
@@ -195,7 +195,7 @@ class IranStockScreen(
                                             if (review.invalidationConditions.isNotEmpty()) append("\nشرایط بی‌اعتبارشدن: ${review.invalidationConditions.joinToString("؛ ")}")
                                             append("\n\nAI حق ارتقای سیگنال الگوریتمی ضعیف یا اجرای سفارش را ندارد. امتیازها احتمال سود نیستند.")
                                         }
-                                        addTextTo(resultArea, details, 13f, color = Color.rgb(35, 75, 120))
+                                        addTextTo(resultArea, details, 13f, color = TradeMasterTheme.text(activity))
                                         ReportCopy.addCopyButton(activity, resultArea ?: return@analyze, { details }, "کپی گزارش بازبینی هوش مصنوعی")
                                     }
                                 }
