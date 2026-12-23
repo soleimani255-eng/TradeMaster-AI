@@ -46,7 +46,8 @@ class MainActivity : Activity() {
     private lateinit var content: LinearLayout
 
     // Back navigation keeps the previous screen view and its current UI state.
-    private val screenBackStack = mutableListOf<Pair<String, View>>()
+    private data class ScreenSnapshot(val title: String, val root: View, val content: LinearLayout)
+    private val screenBackStack = mutableListOf<ScreenSnapshot>()
     private var currentScreenTitle: String? = null
     private var lastBackPressedAt = 0L
 
@@ -86,9 +87,10 @@ class MainActivity : Activity() {
             autoMonitorStatusView = null
 
             val previous = screenBackStack.removeAt(screenBackStack.lastIndex)
-            currentScreenTitle = previous.first
-            setContentView(previous.second)
-            previous.second.requestApplyInsets()
+            currentScreenTitle = previous.title
+            content = previous.content
+            setContentView(previous.root)
+            previous.root.requestApplyInsets()
             return
         }
 
@@ -134,8 +136,8 @@ class MainActivity : Activity() {
         if (oldTitle != null && oldTitle != title) {
             val contentRoot = findViewById<android.view.ViewGroup>(android.R.id.content)
             val previousView = contentRoot?.getChildAt(0)
-            if (previousView != null) {
-                screenBackStack.add(oldTitle to previousView)
+            if (previousView != null && ::content.isInitialized) {
+                screenBackStack.add(ScreenSnapshot(oldTitle, previousView, content))
                 if (screenBackStack.size > 20) screenBackStack.removeAt(0)
             }
         }
