@@ -31,3 +31,7 @@ Native Android assistant for cryptocurrency market monitoring, technical analysi
 4. Extract the ZIP and install the APK on Android.
 
 Pushes to the main branch and the active crypto-completion branch trigger an APK build.
+
+
+## Contextual help
+Secondary explanations are available through compact, labeled help controls on relevant screens. Critical risk and safety warnings remain visible.

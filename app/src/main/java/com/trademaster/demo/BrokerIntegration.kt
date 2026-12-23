@@ -185,9 +185,10 @@ class BrokerIntegrationScreen(
     fun show() {
         root.removeAllViews()
         addText("مدیریت کارگزاری‌ها", 21f, true)
-        addText(
-            "در این بخش می‌توانید حساب‌های کارگزاری خود را به‌صورت محلی معرفی کنید. ثبت حساب به معنی اتصال واقعی یا دریافت خودکار موجودی نیست.",
-            14f
+        TradeMasterHelp.add(
+            context, root,
+            "در این بخش می‌توانید مشخصات حساب‌های کارگزاری خود را به‌صورت محلی معرفی کنید. ثبت حساب به معنی اتصال واقعی یا دریافت خودکار موجودی نیست.",
+            "راهنمای اتصال کارگزاری‌ها"
         )
         addText("زیرساخت اتصال", 17f, true)
         BrokerRegistry.all().forEach { broker ->
@@ -213,7 +214,6 @@ class BrokerIntegrationScreen(
             12f,
             color = Color.rgb(145, 75, 20)
         )
-        addButton("بازگشت به صفحه اصلی") { onBack() }
     }
 
     private fun renderAccounts() {

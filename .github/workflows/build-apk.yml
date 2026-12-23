@@ -32,6 +32,7 @@ on:
       - feature/copy-reports
       - feature/automated-trading-risk-controls
       - fix/automated-trading-percent-labels
+      - fix/bottom-navigation-and-back-behavior
 
 concurrency:
   group: trademaster-apk-${{ github.ref }}

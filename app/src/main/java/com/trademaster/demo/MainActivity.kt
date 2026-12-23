@@ -278,20 +278,59 @@ class MainActivity : Activity() {
             "معاملات" -> "▤"
             else -> "•"
         }
-        val button = Button(this).apply {
-            text = navIcon + "\n" + title
-            textSize = 10f
-            isAllCaps = false
-            setTextColor(if (isDarkTheme()) Color.rgb(120, 224, 211) else Color.rgb(28, 91, 112))
-            setBackgroundColor(Color.TRANSPARENT)
-            minHeight = 54.dp()
-            setPadding(2.dp(), 4.dp(), 2.dp(), 4.dp())
+        val navColor = if (isDarkTheme()) {
+            Color.rgb(120, 224, 211)
+        } else {
+            Color.rgb(28, 91, 112)
+        }
+        val button = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            minimumHeight = 64.dp()
+            setPadding(2.dp(), 5.dp(), 2.dp(), 5.dp())
+            isClickable = true
+            isFocusable = true
+            contentDescription = title
+            val rippleBackground = android.util.TypedValue()
+            theme.resolveAttribute(
+                android.R.attr.selectableItemBackground,
+                rippleBackground,
+                true
+            )
+            if (rippleBackground.resourceId != 0) {
+                setBackgroundResource(rippleBackground.resourceId)
+            } else {
+                setBackgroundColor(Color.TRANSPARENT)
+            }
             setOnClickListener { action() }
+
+            addView(TextView(this@MainActivity).apply {
+                text = navIcon
+                textSize = 24f
+                gravity = Gravity.CENTER
+                setTextColor(navColor)
+                includeFontPadding = false
+            }, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                28.dp()
+            ))
+
+            addView(TextView(this@MainActivity).apply {
+                text = title
+                textSize = 11f
+                gravity = Gravity.CENTER
+                setTextColor(navColor)
+                includeFontPadding = false
+                maxLines = 1
+            }, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ))
         }
 
         parent.addView(
             button,
-            LinearLayout.LayoutParams(0, 52.dp(), 1f)
+            LinearLayout.LayoutParams(0, 64.dp(), 1f)
         )
     }
 
@@ -464,7 +503,7 @@ class MainActivity : Activity() {
         options: List<Pair<String, () -> Unit>>
     ) {
         setupScreen(title)
-        addCard(title, description)
+        TradeMasterHelp.add(this, content, description, "راهنمای $title")
         options.forEach { option ->
             addActionButton(option.first, option.second)
         }
@@ -479,9 +518,10 @@ class MainActivity : Activity() {
         setupScreen("ظاهر برنامه")
         val current = getSharedPreferences(uiPrefsName, MODE_PRIVATE)
             .getString(uiThemeKey, "dark") ?: "dark"
-        addCard(
-            "شخصی‌سازی ظاهر TradeMaster AI",
-            "تم دلخواه را انتخاب کنید. انتخاب شما ذخیره می‌شود و در همه بخش‌هایی که به پوسته عمومی برنامه متصل شده‌اند اعمال خواهد شد."
+        TradeMasterHelp.add(
+            this, content,
+            "تم دلخواه را انتخاب کنید. انتخاب شما ذخیره می‌شود و در همه بخش‌هایی که به پوسته عمومی برنامه متصل شده‌اند اعمال خواهد شد.",
+            "راهنمای تنظیم ظاهر"
         )
         addCard(
             "وضعیت فعلی",
@@ -497,10 +537,6 @@ class MainActivity : Activity() {
                 .putString(uiThemeKey, "dark").apply()
             recreate()
         }
-        addWarning(
-            "در این مرحله، پوسته داشبورد، نوار بالایی و پایینی، کارت‌ها و دکمه‌های عمومی هماهنگ شده‌اند. بازطراحی جزئیات صفحات تخصصی در مراحل بعدی انجام می‌شود."
-        )
-        addActionButton("بازگشت به صفحه اصلی") { showHome() }
     }
 
     private fun showAiSettings() {
@@ -508,13 +544,10 @@ class MainActivity : Activity() {
         val prefs = getSharedPreferences(aiPrefsName, MODE_PRIVATE)
         val currentUrl = prefs.getString(aiGatewayUrlKey, "").orEmpty()
 
-        addCard(
-            "انتخاب سرویس‌دهنده هوش مصنوعی",
-            "حالت رایگان: تحلیل الگوریتمی همیشه فعال است. امکان اتصال به سرویس ابری رایگان Groq نیز در معماری پیش‌بینی شده است؛ فعال‌سازی آن پس از آماده‌سازی حساب و کلید امن سرور انجام می‌شود. در آینده OpenAI به‌عنوان گزینه پولی قابل فعال‌سازی است؛ برنامه هرگز خودکار به سرویس پولی منتقل نمی‌شود."
-        )
-        addCard(
-            "حریم خصوصی و امنیت",
-            "کلیدهای سرویس AI داخل گوشی یا فایل APK ذخیره نمی‌شوند. ارتباط فقط از طریق HTTPS و با اعتبارسنجی Firebase App Check انجام می‌شود."
+        TradeMasterHelp.add(
+            this, content,
+            "حالت رایگان: تحلیل الگوریتمی همیشه فعال است. امکان اتصال به سرویس ابری رایگان Groq نیز در معماری پیش‌بینی شده است؛ فعال‌سازی آن پس از آماده‌سازی حساب و کلید امن سرور انجام می‌شود. در آینده OpenAI به‌عنوان گزینه پولی قابل فعال‌سازی است؛ برنامه هرگز خودکار به سرویس پولی منتقل نمی‌شود.\n\nکلیدهای سرویس AI داخل گوشی یا فایل APK ذخیره نمی‌شوند. ارتباط فقط از طریق HTTPS و با اعتبارسنجی Firebase App Check انجام می‌شود.\n\nتا زمانی که نشانی سرور تنظیم و سرویس فعال نشده باشد، هیچ درخواست ابری ارسال نمی‌شود. در صورت اتمام سهمیه Groq، برنامه به تحلیل الگوریتمی ادامه می‌دهد و به سرویس پولی سوئیچ نمی‌کند.",
+            "راهنمای هوش مصنوعی و حریم خصوصی"
         )
 
         val urlInput = EditText(this).apply {
@@ -638,10 +671,6 @@ class MainActivity : Activity() {
         ).apply { setMargins(0, 4.dp(), 0, 8.dp()) }
         content.addView(aiTestButton, aiTestParams)
 
-        addWarning(
-            "در حالت رایگان، موتور تحلیل الگوریتمی فعال می‌ماند و پس از راه‌اندازی امن درگاه می‌توان از سهمیه رایگان Groq استفاده کرد. تا زمانی که نشانی سرور تنظیم و سرویس فعال نشده باشد، هیچ درخواست ابری ارسال نمی‌شود. در صورت اتمام سهمیه، برنامه به تحلیل الگوریتمی ادامه می‌دهد و به سرویس پولی سوئیچ نمی‌کند."
-        )
-        addActionButton("بازگشت به صفحه اصلی") { showHome() }
     }
 
     private fun showBackgroundMonitoring() {
@@ -679,7 +708,6 @@ class MainActivity : Activity() {
                 }
             }
         }
-        addActionButton("بازگشت به صفحه اصلی") { showHome() }
     }
 
     override fun onRequestPermissionsResult(
@@ -700,15 +728,10 @@ class MainActivity : Activity() {
 
     private fun showBacktest() {
         setupScreen("آزمایش استراتژی رمزارزها")
-        addCard(
-            "بک‌تست تاریخی",
-            "استراتژی روی کندل‌های گذشته و بدون استفاده از اطلاعات آینده شبیه‌سازی می‌شود. " +
-                "کارمزد و لغزش قیمت نیز در محاسبات لحاظ می‌شوند."
-        )
-        addCard(
-            "فرض‌های بک‌تست",
-            "کارمزد هر سمت: ۰٫۱٪ | لغزش هر سمت: ۰٫۰۵٪ | حداقل امتیاز سیگنال: ۶۵ | " +
-                "حداکثر نگهداری: ۴۸ کندل"
+        TradeMasterHelp.add(
+            this, content,
+            "استراتژی روی کندل‌های گذشته و بدون استفاده از اطلاعات آینده شبیه‌سازی می‌شود. کارمزد و لغزش قیمت نیز در محاسبات لحاظ می‌شوند.\n\nکارمزد هر سمت: ۰٫۱٪ | لغزش هر سمت: ۰٫۰۵٪ | حداقل امتیاز سیگنال: ۶۵ | حداکثر نگهداری: ۴۸ کندل",
+            "راهنمای بک‌تست و فرض‌های محاسبه"
         )
         addWarning(
             "نتیجه بک‌تست تضمین‌کننده عملکرد آینده نیست. در صورت برخورد حد ضرر و حد سود " +
@@ -824,7 +847,6 @@ class MainActivity : Activity() {
                 .setNegativeButton("انصراف", null)
                 .show()
         }
-        addActionButton("بازگشت به صفحه اصلی") { showHome() }
     }
 
     private fun showTrades() {
@@ -947,10 +969,6 @@ class MainActivity : Activity() {
             showCryptoMarket()
         }
 
-        addActionButton("بازگشت به صفحه اصلی") {
-            showHome()
-        }
-
         addWarning(
             "تحلیل فقط پس از بسته‌شدن کندل یک‌ساعته انجام می‌شود تا " +
             "سیگنال بر اساس کندل ناتمام صادر نشود. قبل از هر تصمیم، " +
@@ -1034,10 +1052,6 @@ class MainActivity : Activity() {
 
         addActionButton("پاک کردن تاریخچه") {
             confirmClearHistory()
-        }
-
-        addActionButton("بازگشت به صفحه اصلی") {
-            showHome()
         }
     }
 
@@ -1170,10 +1184,6 @@ class MainActivity : Activity() {
                 "لغزش قیمت، ارزش قرارداد و محدودیت صرافی را لحاظ نمی‌کند. " +
                 "این ابزار سفارش واقعی ثبت نمی‌کند."
         )
-
-        addActionButton("بازگشت به صفحه اصلی") {
-            showHome()
-        }
     }
 
     private fun addNumberInput(
@@ -1370,10 +1380,6 @@ class MainActivity : Activity() {
             content.addView(
                 IndicatorChartView(macdData.first, "نمودار MACD")
             )
-        }
-
-        addActionButton("بازگشت به صفحه اصلی") {
-            showHome()
         }
     } // پایان تابع نمایش اندیکاتورها
 
@@ -1861,7 +1867,6 @@ class MainActivity : Activity() {
             }
         }
         addActionButton("بازگشت به بازار رمزارزها") { showCryptoMarket() }
-        addActionButton("بازگشت به صفحه اصلی") { showHome() }
         scanSymbol(0)
     }
 
@@ -2084,7 +2089,6 @@ class MainActivity : Activity() {
         }
 
         addActionButton("به‌روزرسانی اطلاعات و تحلیل") { loadMarket() }
-        addActionButton("بازگشت به صفحه اصلی") { showHome() }
         loadMarket()
     }
     private inner class PriceChartView(

@@ -24,9 +24,10 @@ class IranStockScreen(
     fun show() {
         container.removeAllViews()
         addText("بازار بورس ایران", 21f, true)
-        addText(
-            "جستجوی نماد، مشاهده قیمت و دریافت تاریخچه روزانه از بازار سرمایه ایران",
-            14f
+        TradeMasterHelp.add(
+            activity, container,
+            "در این بخش می‌توانید نماد شرکت‌ها را جستجو کنید، قیمت و اطلاعات معاملات را ببینید و تاریخچه روزانه را دریافت کنید.",
+            "راهنمای بورس ایران"
         )
         addText(
             "منبع داده: TSETMC | داده ممکن است با تأخیر باشد و دسترسی سرور در بعضی شبکه‌ها محدود شود.",
@@ -56,8 +57,6 @@ class IranStockScreen(
 
         addText("فهرست پیگیری من", 17f, true).tag = "iran-watchlist-heading"
         renderWatchlist()
-
-        addButton("بازگشت به صفحه اصلی") { onBack() }
     }
 
     private fun search(query: String) {
