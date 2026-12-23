@@ -424,6 +424,25 @@ class TradeScreen(
                 showCloseDialog(trade)
             }
         }
+        addButton("حذف معامله ${trade.symbol}") {
+            confirmDeleteTrade(trade)
+        }
+    }
+
+    private fun confirmDeleteTrade(trade: Trade) {
+        AlertDialog.Builder(activity)
+            .setTitle("حذف معامله")
+            .setMessage("آیا از حذف این معامله ${trade.symbol} مطمئن هستی؟ این کار سابقه و اثر آن در گزارش عملکرد را حذف می‌کند.")
+            .setPositiveButton("حذف") { _, _ ->
+                if (TradeManager.deleteTrade(prefs, trade.id)) {
+                    show()
+                    Toast.makeText(activity, "معامله حذف شد.", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(activity, "حذف معامله انجام نشد.", Toast.LENGTH_LONG).show()
+                }
+            }
+            .setNegativeButton("انصراف", null)
+            .show()
     }
 
     private fun showCloseDialog(trade: Trade) {
