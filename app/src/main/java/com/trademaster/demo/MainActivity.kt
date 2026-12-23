@@ -1699,6 +1699,7 @@ class MainActivity : Activity() {
         )
         marketParams.setMargins(0, 6.dp(), 0, 10.dp())
         content.addView(marketView, marketParams)
+        ReportCopy.addCopyButton(this, content, { marketView.text?.toString().orEmpty() })
 
         fun loadMarket() {
             requestId++
