@@ -153,7 +153,7 @@ function rateLimited(request, env) {
   return current.count > limit;
 }
 
-function buildIranStockInvalidation(direction, indicators) {
+export function buildIranStockInvalidation(direction, indicators) {
   const keys = ["last_price", "sma20", "sma50", "macd", "macd_signal", "momentum_5d_percent", "volume_ratio_20d"];
   if (!indicators || !keys.every(key => typeof indicators[key] === "number" && Number.isFinite(indicators[key]))) {
     return null;
@@ -180,12 +180,12 @@ function buildIranStockInvalidation(direction, indicators) {
   if (direction === "bullish") {
     return aboveBoth || (macdBullish && momentumBullish)
       ? ["سناریوی صعودی با بسته‌شدن قیمت پایین‌تر از SMA20، همراه با قرارگرفتن MACD زیر خط سیگنال و منفی‌شدن مومنتوم ۵روزه، بی‌اعتبار می‌شود."]
-      : ["برای تأیید سناریوی صعودی، هم‌جهتی قیمت، MACD و مومنتوم باید حفظ شود؛ داده فعلی برای تعیین شرط دقیق‌تر کافی نیست."];
+      : [];
   }
   if (direction === "bearish") {
     return belowBoth || (macdBearish && momentumBearish)
       ? ["سناریوی نزولی با بسته‌شدن قیمت بالاتر از SMA20، همراه با قرارگرفتن MACD بالای خط سیگنال و مثبت‌شدن مومنتوم ۵روزه، بی‌اعتبار می‌شود."]
-      : ["برای تأیید سناریوی نزولی، هم‌جهتی قیمت، MACD و مومنتوم باید حفظ شود؛ داده فعلی برای تعیین شرط دقیق‌تر کافی نیست."];
+      : [];
   }
   return [];
 }
