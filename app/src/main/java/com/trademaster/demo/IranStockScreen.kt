@@ -56,8 +56,6 @@ class IranStockScreen(
 
         addText("فهرست پیگیری من", 17f, true).tag = "iran-watchlist-heading"
         renderWatchlist()
-
-        addButton("بازگشت به صفحه اصلی") { onBack() }
     }
 
     private fun search(query: String) {
