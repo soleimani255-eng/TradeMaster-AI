@@ -31,6 +31,7 @@ on:
       - feature/real-market-ai-analysis
       - feature/copy-reports
       - feature/automated-trading-risk-controls
+      - fix/automated-trading-percent-labels
 
 concurrency:
   group: trademaster-apk-${{ github.ref }}

@@ -31,14 +31,14 @@ class IranStockScreen(
         addText(
             "منبع داده: TSETMC | داده ممکن است با تأخیر باشد و دسترسی سرور در بعضی شبکه‌ها محدود شود.",
             12f,
-            color = Color.rgb(150, 85, 20)
+            color = TradeMasterTheme.warningText(activity)
         )
 
         val searchInput = EditText(activity).apply {
             hint = "نماد یا نام شرکت؛ مانند فولاد"
             textSize = 16f
             setSingleLine(true)
-            setTextColor(Color.rgb(25, 45, 70))
+            TradeMasterTheme.styleInput(activity, this)
         }
         container.addView(searchInput, matchWrap())
 
@@ -95,7 +95,7 @@ class IranStockScreen(
         IranStockMarketData.fetchQuote(instrument.insCode) { quote, quoteError ->
             if (quoteError != null || quote == null) {
                 addTextTo(resultArea, "دریافت قیمت ناموفق بود: ${quoteError ?: "خطای نامشخص"}", 13f,
-                    color = Color.RED)
+                    color = TradeMasterTheme.danger(activity))
                 statusView?.text = "خطا در دریافت قیمت"
                 return@fetchQuote
             }
@@ -104,8 +104,8 @@ class IranStockScreen(
             addTextTo(resultArea, "بازار: ${instrument.market} | وضعیت نماد: ${quote.state}", 13f)
             addTextTo(resultArea, "آخرین معامله: ${IranStockMarketData.formatRial(quote.lastPrice)} ریال", 16f, true)
             addTextTo(resultArea, "قیمت پایانی: ${IranStockMarketData.formatRial(quote.closingPrice)} ریال", 15f)
-            val changeColor = if (quote.changePercent > 0) Color.rgb(20, 135, 75)
-                else if (quote.changePercent < 0) Color.rgb(190, 45, 45) else Color.DKGRAY
+            val changeColor = if (quote.changePercent > 0) TradeMasterTheme.success(activity)
+                else if (quote.changePercent < 0) TradeMasterTheme.danger(activity) else TradeMasterTheme.secondary(activity)
             addTextTo(
                 resultArea,
                 "تغییر: ${IranStockMarketData.formatRial(quote.priceChange)} ریال  |  ${String.format(java.util.Locale.US, "%.2f", quote.changePercent)}٪",
@@ -120,7 +120,7 @@ class IranStockScreen(
             IranStockMarketData.fetchDailyHistory(instrument.insCode, 250) { candles, historyError ->
                 if (historyError != null || candles == null) {
                     addTextTo(resultArea, "تاریخچه دریافت نشد: ${historyError ?: "خطای نامشخص"}", 13f,
-                        color = Color.rgb(170, 80, 20))
+                        color = TradeMasterTheme.warningText(activity))
                 } else {
                     addTextTo(resultArea, "تاریخچه معتبر دریافت‌شده: ${candles.size} روز معاملاتی", 14f, true)
                     addTextTo(resultArea, "آخرین تاریخ ثبت‌شده: ${candles.last().date}", 13f)
@@ -129,12 +129,12 @@ class IranStockScreen(
                         resultArea,
                         "توجه: تاریخچه TSETMC ممکن است تعدیل‌نشده باشد؛ تحلیل تکنیکال زیر صرفاً غربالگری اولیه است و اثر افزایش سرمایه، سود نقدی، صف، دامنه نوسان و نقدشوندگی را کامل مدل نمی‌کند.",
                         12f,
-                        color = Color.rgb(150, 85, 20)
+                        color = TradeMasterTheme.warningText(activity)
                     )
                     val technical = IranStockTechnicalAnalyzer.analyze(instrument, quote, candles)
                     if (technical == null) {
                         addTextTo(resultArea, "تحلیل تکنیکال انجام نشد؛ داده‌های معتبر کافی نبود.", 13f,
-                            color = Color.rgb(170, 80, 20))
+                            color = TradeMasterTheme.warningText(activity))
                     } else {
                         val directionName = when (technical.direction) {
                             "bullish" -> "صعودی"
@@ -161,7 +161,7 @@ class IranStockScreen(
                                 if (!aiUrl.startsWith("https://")) {
                                     isEnabled = true
                                     addTextTo(resultArea, "نشانی امن سرویس AI تنظیم نشده است؛ ابتدا از تنظیمات هوش مصنوعی آن را ذخیره کنید.", 13f,
-                                        color = Color.rgb(170, 80, 20))
+                                        color = TradeMasterTheme.warningText(activity))
                                     return@setOnClickListener
                                 }
                                 AiOpportunityService.analyze(
@@ -172,7 +172,7 @@ class IranStockScreen(
                                     isEnabled = true
                                     if (review == null) {
                                         addTextTo(resultArea, "بازبینی هوش مصنوعی انجام نشد: ${aiError ?: "خطای نامشخص"}\nتحلیل الگوریتمی بالا بدون تغییر باقی مانده است.", 13f,
-                                            color = Color.rgb(170, 80, 20))
+                                            color = TradeMasterTheme.warningText(activity))
                                     } else {
                                         val aiDirection = when (review.direction) {
                                             "bullish" -> "صعودی"
@@ -195,7 +195,7 @@ class IranStockScreen(
                                             if (review.invalidationConditions.isNotEmpty()) append("\nشرایط بی‌اعتبارشدن: ${review.invalidationConditions.joinToString("؛ ")}")
                                             append("\n\nAI حق ارتقای سیگنال الگوریتمی ضعیف یا اجرای سفارش را ندارد. امتیازها احتمال سود نیستند.")
                                         }
-                                        addTextTo(resultArea, details, 13f, color = Color.rgb(35, 75, 120))
+                                        addTextTo(resultArea, details, 13f, color = TradeMasterTheme.text(activity))
                                         ReportCopy.addCopyButton(activity, resultArea ?: return@analyze, { details }, "کپی گزارش بازبینی هوش مصنوعی")
                                     }
                                 }
@@ -269,7 +269,7 @@ class IranStockScreen(
         text: String,
         size: Float,
         bold: Boolean = false,
-        color: Int = Color.rgb(35, 50, 70)
+        color: Int = TradeMasterTheme.text(activity)
     ): TextView = TextView(activity).apply {
         this.text = text
         textSize = size
@@ -285,7 +285,7 @@ class IranStockScreen(
         text: String,
         size: Float,
         bold: Boolean = false,
-        color: Int = Color.rgb(35, 50, 70)
+        color: Int = TradeMasterTheme.text(activity)
     ) {
         if (parent == null) return
         val view = TextView(activity).apply {
@@ -302,6 +302,8 @@ class IranStockScreen(
     private fun addButton(text: String, action: () -> Unit) {
         val button = Button(activity).apply {
             this.text = text
+            setTextColor(TradeMasterTheme.text(activity))
+            backgroundTintList = android.content.res.ColorStateList.valueOf(TradeMasterTheme.surface(activity))
             setOnClickListener { action() }
         }
         container.addView(button, matchWrap())
@@ -312,6 +314,8 @@ class IranStockScreen(
         val button = Button(activity).apply {
             this.text = text
             textSize = 13f
+            setTextColor(TradeMasterTheme.text(activity))
+            backgroundTintList = android.content.res.ColorStateList.valueOf(TradeMasterTheme.surface(activity))
             setOnClickListener { action() }
         }
         parent.addView(button, matchWrap())

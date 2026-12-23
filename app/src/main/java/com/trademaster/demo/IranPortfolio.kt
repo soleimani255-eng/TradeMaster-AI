@@ -241,7 +241,7 @@ class IranPortfolioScreen(
         root.addView(TextView(context).apply {
             this.text = text
             textSize = size
-            setTextColor(Color.rgb(28, 43, 62))
+            setTextColor(TradeMasterTheme.text(context))
             if (bold) setTypeface(null, android.graphics.Typeface.BOLD)
             setPadding(12, 12, 12, 12)
         })
@@ -250,6 +250,9 @@ class IranPortfolioScreen(
     private fun button(label: String, action: () -> Unit) {
         root.addView(Button(context).apply {
             text = label
+            isAllCaps = false
+            setTextColor(TradeMasterTheme.text(context))
+            backgroundTintList = android.content.res.ColorStateList.valueOf(TradeMasterTheme.surface(context))
             setOnClickListener { action() }
         })
     }
@@ -303,6 +306,7 @@ class IranPortfolioScreen(
             setSingleLine(true)
             inputType = if (numeric) InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
                 else InputType.TYPE_CLASS_TEXT
+            TradeMasterTheme.styleInput(context, this)
         }
 
     private fun showCashDialog(action: IranPortfolioAction) {

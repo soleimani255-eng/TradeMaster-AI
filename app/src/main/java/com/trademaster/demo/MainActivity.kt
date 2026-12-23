@@ -12,6 +12,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.drawable.GradientDrawable
 import android.text.InputType
 import android.text.SpannableStringBuilder
 import android.text.Spanned
@@ -42,8 +43,16 @@ class MainActivity : Activity() {
     private val historyKey = "signals"
     private val aiPrefsName = "trademaster_ai_settings"
     private val aiGatewayUrlKey = "gateway_url"
+    private val uiPrefsName = "trademaster_ui_settings"
+    private val uiThemeKey = "theme_mode"
 
     private lateinit var content: LinearLayout
+
+    // Back navigation keeps the previous screen view and its current UI state.
+    private data class ScreenSnapshot(val title: String, val root: View, val content: LinearLayout)
+    private val screenBackStack = mutableListOf<ScreenSnapshot>()
+    private var currentScreenTitle: String? = null
+    private var lastBackPressedAt = 0L
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private var opportunityScanId = 0
@@ -74,6 +83,38 @@ class MainActivity : Activity() {
         showHome()
     }
 
+    override fun onBackPressed() {
+        if (screenBackStack.isNotEmpty()) {
+            mainHandler.removeCallbacks(autoMonitorRunnable)
+            autoMonitorEnabled = false
+            autoMonitorStatusView = null
+
+            val previous = screenBackStack.removeAt(screenBackStack.lastIndex)
+            currentScreenTitle = previous.title
+            content = previous.content
+            setContentView(previous.root)
+            previous.root.requestApplyInsets()
+            return
+        }
+
+        if (currentScreenTitle != "داشبورد") {
+            showHome()
+            return
+        }
+
+        val now = System.currentTimeMillis()
+        if (now - lastBackPressedAt <= 2000L) {
+            finish()
+        } else {
+            lastBackPressedAt = now
+            android.widget.Toast.makeText(
+                this,
+                "برای خروج، دوباره دکمه بازگشت را بزنید.",
+                android.widget.Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
     @Deprecated("Deprecated in Android API; retained for document picker compatibility")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
@@ -93,7 +134,42 @@ class MainActivity : Activity() {
         return (this * resources.displayMetrics.density).toInt()
     }
 
+    private fun isDarkTheme(): Boolean =
+        getSharedPreferences(uiPrefsName, MODE_PRIVATE).getString(uiThemeKey, "dark") != "light"
+
+    private fun screenBackgroundColor(): Int =
+        if (isDarkTheme()) Color.rgb(12, 19, 32) else Color.rgb(244, 247, 251)
+
+    private fun surfaceColor(): Int =
+        if (isDarkTheme()) Color.rgb(25, 36, 54) else Color.WHITE
+
+    private fun primaryTextColor(): Int =
+        if (isDarkTheme()) Color.rgb(239, 245, 252) else Color.rgb(20, 42, 75)
+
+    private fun secondaryTextColor(): Int =
+        if (isDarkTheme()) Color.rgb(174, 190, 208) else Color.rgb(95, 105, 118)
+
+    private fun accentColor(): Int = Color.rgb(38, 190, 176)
+
+    private fun roundedSurface(fill: Int, stroke: Int = Color.TRANSPARENT): GradientDrawable =
+        GradientDrawable().apply {
+            setColor(fill)
+            cornerRadius = 18.dp().toFloat()
+            if (stroke != Color.TRANSPARENT) setStroke(1.dp(), stroke)
+        }
+
     private fun setupScreen(title: String) {
+        val oldTitle = currentScreenTitle
+        if (oldTitle != null && oldTitle != title) {
+            val contentRoot = findViewById<android.view.ViewGroup>(android.R.id.content)
+            val previousView = contentRoot?.getChildAt(0)
+            if (previousView != null && ::content.isInitialized) {
+                screenBackStack.add(ScreenSnapshot(oldTitle, previousView, content))
+                if (screenBackStack.size > 20) screenBackStack.removeAt(0)
+            }
+        }
+        currentScreenTitle = title
+        lastBackPressedAt = 0L
         // با جابه‌جایی به صفحه‌ای دیگر، پایش دوره‌ای متوقف می‌شود.
         mainHandler.removeCallbacks(autoMonitorRunnable)
         autoMonitorEnabled = false
@@ -101,7 +177,7 @@ class MainActivity : Activity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.rgb(245, 247, 250))
+            setBackgroundColor(screenBackgroundColor())
         }
 
         root.setOnApplyWindowInsetsListener { view, insets ->
@@ -126,8 +202,12 @@ class MainActivity : Activity() {
             textSize = 19f
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
-            setPadding(12.dp(), 18.dp(), 12.dp(), 18.dp())
-            setBackgroundColor(Color.rgb(20, 42, 75))
+            textSize = 18f
+            setPadding(16.dp(), 20.dp(), 16.dp(), 20.dp())
+            background = GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(Color.rgb(12, 27, 49), Color.rgb(24, 67, 91))
+            ).apply { cornerRadius = 0f }
         }
 
         root.addView(
@@ -161,8 +241,9 @@ class MainActivity : Activity() {
 
         val navigation = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setBackgroundColor(Color.rgb(20, 42, 75))
+            setBackgroundColor(if (isDarkTheme()) Color.rgb(18, 29, 46) else Color.WHITE)
             gravity = Gravity.CENTER
+            elevation = 8.dp().toFloat()
         }
 
         addNavButton(navigation, "خانه") { showHome() }
@@ -189,11 +270,22 @@ class MainActivity : Activity() {
         action: () -> Unit
     ) {
 
+        val navIcon = when (title) {
+            "خانه" -> "⌂"
+            "سیگنال" -> "↗"
+            "تاریخچه" -> "◷"
+            "ریسک" -> "◇"
+            "معاملات" -> "▤"
+            else -> "•"
+        }
         val button = Button(this).apply {
-            text = title
+            text = navIcon + "\n" + title
             textSize = 10f
-            setTextColor(Color.WHITE)
+            isAllCaps = false
+            setTextColor(if (isDarkTheme()) Color.rgb(120, 224, 211) else Color.rgb(28, 91, 112))
             setBackgroundColor(Color.TRANSPARENT)
+            minHeight = 54.dp()
+            setPadding(2.dp(), 4.dp(), 2.dp(), 4.dp())
             setOnClickListener { action() }
         }
 
@@ -206,100 +298,209 @@ class MainActivity : Activity() {
     // این تابع عمومی است تا TradeScreen بتواند آن را فراخوانی کند.
     fun showHome() {
 
+        // Explicit navigation to the dashboard starts a fresh back stack.
+        screenBackStack.clear()
+        currentScreenTitle = null
         setupScreen("داشبورد")
 
         addCard(
-            "خوش آمدید",
-            "دستیار هوشمند تحلیل و مدیریت معاملات"
+            "به TradeMaster AI خوش آمدید",
+            "دستیار هوشمند تحلیل بازار و مدیریت معاملات"
         )
 
-        addCard("نسخه برنامه", appVersion)
-
-        addCard(
-            "وضعیت بازار",
-            "دریافت اطلاعات رمزارزها از Binance"
-        )
-
-        addCard(
-            "قیمت نمونه",
-            formatPrice(prices.last())
-        )
-
-        addCard(
-            "نمودار قیمت آزمایشی",
-            "این نمودار برای نمایش عملکرد برنامه است."
-        )
-
-        content.addView(PriceChartView(prices))
-
-        addActionButton("بازار رمزارزها") {
-            showCryptoMarket()
+        val rowOne = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
         }
+        addHomeCategoryCard(
+            rowOne, "📈", "بازارها",
+            "رمزارزها و بورس ایران"
+        ) { showCategoryMenu(
+            "بازارها",
+            "بازار موردنظر را برای مشاهده اطلاعات و تحلیل انتخاب کنید.",
+            listOf(
+                "بازار رمزارزها" to { showCryptoMarket() },
+                "بورس ایران" to { showIranStockMarket() }
+            )
+        ) }
+        addHomeCategoryCard(
+            rowOne, "🧠", "تحلیل و فرصت‌ها",
+            "سیگنال، اندیکاتور و بک‌تست"
+        ) { showCategoryMenu(
+            "تحلیل و فرصت‌ها",
+            "ابزارهای بررسی بازار و شناسایی فرصت‌های معاملاتی.",
+            listOf(
+                "فرصت‌های معاملاتی" to { showOpportunities() },
+                "تحلیل و دریافت سیگنال" to { showSignals() },
+                "اندیکاتورهای تکنیکال" to { showTechnical() },
+                "آزمایش استراتژی و بک‌تست" to { showBacktest() },
+                "تاریخچه سیگنال‌ها" to { showHistory() }
+            )
+        ) }
+        content.addView(rowOne)
 
-        addActionButton("بورس ایران") {
-            showIranStockMarket()
+        val rowTwo = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
         }
+        addHomeCategoryCard(
+            rowTwo, "💼", "پرتفوی و معاملات",
+            "دارایی‌ها، معاملات و گزارش‌ها"
+        ) { showCategoryMenu(
+            "پرتفوی و معاملات",
+            "مدیریت دارایی‌ها، ثبت معاملات و مشاهده عملکرد.",
+            listOf(
+                "مدیریت پرتفوی بورس ایران" to {
+                    setupScreen("مدیریت پرتفوی بورس ایران")
+                    IranPortfolioScreen(this, content) { showIranStockMarket() }.show()
+                },
+                "مدیریت معاملات و گزارش‌ها" to { showTrades() }
+            )
+        ) }
+        addHomeCategoryCard(
+            rowTwo, "🛡️", "ریسک و خودکار",
+            "مدیریت ریسک و کنترل‌های ایمنی"
+        ) { showCategoryMenu(
+            "ریسک و معامله‌گری خودکار",
+            "ابزارهای مدیریت ریسک و تنظیم محدودیت‌های معامله‌گری خودکار.",
+            listOf(
+                "مدیریت ریسک" to { showRisk() },
+                "کنترل‌های معامله‌گری خودکار" to {
+                    setupScreen("کنترل‌های معامله‌گری خودکار")
+                    AutomatedTradingControlScreen(this, content) { showHome() }.show()
+                }
+            )
+        ) }
+        content.addView(rowTwo)
 
-        addActionButton("مدیریت پرتفوی بورس ایران") {
-            setupScreen("مدیریت پرتفوی بورس ایران")
-            IranPortfolioScreen(this, content) { showIranStockMarket() }.show()
+        val rowThree = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
         }
-
-        addActionButton("اتصال و مدیریت کارگزاری‌ها") {
-            setupScreen("مدیریت کارگزاری‌ها")
-            BrokerIntegrationScreen(this, content) { showHome() }.show()
-        }
-
-        addActionButton("فرصت‌های معاملاتی") {
-            showOpportunities()
-        }
-
-        addActionButton("تنظیمات هوش مصنوعی") {
-            showAiSettings()
-        }
-
-        addActionButton("آزمایش استراتژی و بک‌تست") {
-            showBacktest()
-        }
-
-        addActionButton("کنترل‌های معامله‌گری خودکار") {
-            setupScreen("کنترل‌های معامله‌گری خودکار")
-            AutomatedTradingControlScreen(this, content) { showHome() }.show()
-        }
-
-        addActionButton("پایش پس‌زمینه و اعلان‌ها") {
-            showBackgroundMonitoring()
-        }
-
-        addActionButton("تحلیل و دریافت سیگنال") {
-            showSignals()
-        }
-
-        addActionButton("تاریخچه سیگنال‌ها") {
-            showHistory()
-        }
-
-        addActionButton("مدیریت ریسک") {
-            showRisk()
-        }
-
-        addActionButton("مدیریت معاملات") {
-            showTrades()
-        }
-
-        addActionButton("اندیکاتورهای تکنیکال") {
-            showTechnical()
-        }
+        addHomeCategoryCard(
+            rowThree, "🔗", "کارگزاری‌ها",
+            "اتصال و مدیریت حساب‌ها"
+        ) { showCategoryMenu(
+            "کارگزاری‌ها و اتصالات",
+            "مدیریت اتصال به کارگزاری‌های پشتیبانی‌شده.",
+            listOf(
+                "اتصال و مدیریت کارگزاری‌ها" to {
+                    setupScreen("مدیریت کارگزاری‌ها")
+                    BrokerIntegrationScreen(this, content) { showHome() }.show()
+                }
+            )
+        ) }
+        addHomeCategoryCard(
+            rowThree, "⚙️", "تنظیمات و پایش",
+            "هوش مصنوعی و اعلان‌ها"
+        ) { showCategoryMenu(
+            "تنظیمات و پایش",
+            "تنظیم ظاهر برنامه، سرویس هوش مصنوعی و پایش بازار.",
+            listOf(
+                "ظاهر برنامه و تم روشن/تیره" to { showAppearanceSettings() },
+                "تنظیمات هوش مصنوعی" to { showAiSettings() },
+                "پایش پس‌زمینه و اعلان‌ها" to { showBackgroundMonitoring() }
+            )
+        ) }
+        content.addView(rowThree)
 
         addWarning(
-            "نمودار نمونه است. اطلاعات واقعی بازار " +
-                "از صفحه بازار رمزارزها دریافت می‌شود."
+            "تحلیل‌ها و سیگنال‌ها ابزار کمکی تصمیم‌گیری هستند. " +
+                "پیش از هر معامله، داده‌ها و محدودیت‌های ریسک را بررسی کنید."
         )
+    }
+
+    private fun addHomeCategoryCard(
+        parent: LinearLayout,
+        icon: String,
+        title: String,
+        subtitle: String,
+        action: () -> Unit
+    ) {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(14.dp(), 14.dp(), 14.dp(), 14.dp())
+            background = roundedSurface(
+                surfaceColor(),
+                if (isDarkTheme()) Color.rgb(54, 75, 96) else Color.rgb(225, 233, 241)
+            )
+            elevation = 3.dp().toFloat()
+            isClickable = true
+            isFocusable = true
+            contentDescription = title + ". " + subtitle
+            setOnClickListener { action() }
+        }
+
+        val iconView = TextView(this).apply {
+            text = icon
+            textSize = 29f
+            setTextColor(accentColor())
+            setPadding(0, 0, 0, 7.dp())
+        }
+        val titleView = TextView(this).apply {
+            text = title
+            textSize = 15.5f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(primaryTextColor())
+        }
+        val subtitleView = TextView(this).apply {
+            text = subtitle
+            textSize = 11.5f
+            setTextColor(secondaryTextColor())
+            setPadding(0, 4.dp(), 0, 0)
+        }
+
+        card.addView(iconView)
+        card.addView(titleView)
+        card.addView(subtitleView)
+
+        val params = LinearLayout.LayoutParams(0, 128.dp(), 1f).apply {
+            setMargins(4.dp(), 5.dp(), 4.dp(), 5.dp())
+        }
+        parent.addView(card, params)
+    }
+
+    private fun showCategoryMenu(
+        title: String,
+        description: String,
+        options: List<Pair<String, () -> Unit>>
+    ) {
+        setupScreen(title)
+        addCard(title, description)
+        options.forEach { option ->
+            addActionButton(option.first, option.second)
+        }
     }
 
     fun showIranStockMarket() {
         setupScreen("بورس ایران")
         IranStockScreen(this, content) { showHome() }.show()
+    }
+
+    private fun showAppearanceSettings() {
+        setupScreen("ظاهر برنامه")
+        val current = getSharedPreferences(uiPrefsName, MODE_PRIVATE)
+            .getString(uiThemeKey, "dark") ?: "dark"
+        addCard(
+            "شخصی‌سازی ظاهر TradeMaster AI",
+            "تم دلخواه را انتخاب کنید. انتخاب شما ذخیره می‌شود و در همه بخش‌هایی که به پوسته عمومی برنامه متصل شده‌اند اعمال خواهد شد."
+        )
+        addCard(
+            "وضعیت فعلی",
+            if (current == "light") "تم روشن فعال است." else "تم تیره فعال است."
+        )
+        addActionButton("☀️  فعال‌سازی تم روشن") {
+            getSharedPreferences(uiPrefsName, MODE_PRIVATE).edit()
+                .putString(uiThemeKey, "light").apply()
+            recreate()
+        }
+        addActionButton("🌙  فعال‌سازی تم تیره") {
+            getSharedPreferences(uiPrefsName, MODE_PRIVATE).edit()
+                .putString(uiThemeKey, "dark").apply()
+            recreate()
+        }
+        addWarning(
+            "در این مرحله، پوسته داشبورد، نوار بالایی و پایینی، کارت‌ها و دکمه‌های عمومی هماهنگ شده‌اند. بازطراحی جزئیات صفحات تخصصی در مراحل بعدی انجام می‌شود."
+        )
+        addActionButton("بازگشت به صفحه اصلی") { showHome() }
     }
 
     private fun showAiSettings() {
@@ -384,9 +585,9 @@ class MainActivity : Activity() {
         val aiTestStatus = TextView(this).apply {
             text = "وضعیت آزمایش اتصال هنوز بررسی نشده است."
             textSize = 14f
-            setTextColor(Color.rgb(35, 55, 75))
+            setTextColor(TradeMasterTheme.text(this@MainActivity))
             setPadding(12.dp(), 12.dp(), 12.dp(), 12.dp())
-            setBackgroundColor(Color.WHITE)
+            setBackgroundColor(TradeMasterTheme.surface(this@MainActivity))
         }
         content.addView(aiTestStatus)
 
@@ -519,12 +720,14 @@ class MainActivity : Activity() {
             setText("10000")
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
             textSize = 15f
+            TradeMasterTheme.styleInput(this@MainActivity, this)
         }
         val riskInput = EditText(this).apply {
             hint = "ریسک هر معامله (درصد)"
             setText("1")
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
             textSize = 15f
+            TradeMasterTheme.styleInput(this@MainActivity, this)
         }
         content.addView(capitalInput)
         content.addView(riskInput)
@@ -532,9 +735,9 @@ class MainActivity : Activity() {
         val status = TextView(this).apply {
             text = "برای شروع، رمزارز و بازه زمانی را انتخاب کنید."
             textSize = 15f
-            setTextColor(Color.rgb(25, 45, 70))
+            setTextColor(TradeMasterTheme.text(this@MainActivity))
             setPadding(16.dp(), 18.dp(), 16.dp(), 18.dp())
-            setBackgroundColor(Color.WHITE)
+            setBackgroundColor(TradeMasterTheme.surface(this@MainActivity))
         }
         content.addView(status)
 
@@ -652,9 +855,9 @@ class MainActivity : Activity() {
         val statusView = TextView(this).apply {
             text = "در حال آماده‌سازی تحلیل زنده..."
             textSize = 15f
-            setTextColor(Color.rgb(25, 45, 70))
+            setTextColor(TradeMasterTheme.text(this@MainActivity))
             setPadding(16.dp(), 18.dp(), 16.dp(), 18.dp())
-            setBackgroundColor(Color.WHITE)
+            setBackgroundColor(TradeMasterTheme.surface(this@MainActivity))
         }
         content.addView(statusView)
 
@@ -896,7 +1099,7 @@ class MainActivity : Activity() {
 
         val resultView = TextView(this).apply {
             textSize = 15f
-            setTextColor(Color.rgb(25, 45, 70))
+            setTextColor(TradeMasterTheme.text(this@MainActivity))
             setPadding(12.dp(), 16.dp(), 12.dp(), 16.dp())
         }
 
@@ -981,7 +1184,7 @@ class MainActivity : Activity() {
         val label = TextView(this).apply {
             text = title
             textSize = 14f
-            setTextColor(Color.rgb(30, 45, 65))
+            setTextColor(TradeMasterTheme.text(this@MainActivity))
         }
 
         content.addView(label)
@@ -996,6 +1199,7 @@ class MainActivity : Activity() {
 
             setText(defaultValue)
             textSize = 16f
+            TradeMasterTheme.styleInput(this@MainActivity, this)
         }
 
         content.addView(input)
@@ -1011,20 +1215,25 @@ class MainActivity : Activity() {
 
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(14.dp(), 12.dp(), 14.dp(), 12.dp())
-            setBackgroundColor(Color.WHITE)
+            setPadding(16.dp(), 15.dp(), 16.dp(), 15.dp())
+            background = roundedSurface(
+                surfaceColor(),
+                if (isDarkTheme()) Color.rgb(48, 67, 88) else Color.rgb(228, 235, 243)
+            )
+            elevation = 2.dp().toFloat()
         }
 
         val titleView = TextView(this).apply {
             text = title
             textSize = 16f
-            setTextColor(Color.rgb(20, 42, 75))
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(primaryTextColor())
         }
 
         val messageView = TextView(this).apply {
             text = message
             textSize = 14f
-            setTextColor(Color.DKGRAY)
+            setTextColor(secondaryTextColor())
             setPadding(0, 8.dp(), 0, 0)
         }
 
@@ -1053,9 +1262,11 @@ class MainActivity : Activity() {
         val warning = TextView(this).apply {
             text = message
             textSize = 13f
-            setTextColor(Color.rgb(130, 75, 10))
-            setPadding(12.dp(), 14.dp(), 12.dp(), 14.dp())
-            setBackgroundColor(Color.rgb(255, 242, 215))
+            setTextColor(if (isDarkTheme()) Color.rgb(255, 218, 150) else Color.rgb(130, 75, 10))
+            setPadding(14.dp(), 14.dp(), 14.dp(), 14.dp())
+            background = roundedSurface(
+                if (isDarkTheme()) Color.rgb(67, 49, 29) else Color.rgb(255, 242, 215)
+            )
         }
 
         val params = LinearLayout.LayoutParams(
@@ -1075,6 +1286,14 @@ class MainActivity : Activity() {
 
         val button = Button(this).apply {
             this.text = text
+            isAllCaps = false
+            textSize = 14f
+            setTextColor(Color.WHITE)
+            backgroundTintList = android.content.res.ColorStateList.valueOf(
+                if (isDarkTheme()) Color.rgb(26, 132, 135) else Color.rgb(25, 91, 116)
+            )
+            minHeight = 50.dp()
+            setPadding(14.dp(), 10.dp(), 14.dp(), 10.dp())
             setOnClickListener { action() }
         }
 
@@ -1332,9 +1551,9 @@ class MainActivity : Activity() {
         val statusView = TextView(this).apply {
             text = "آماده‌سازی اسکن بازار..."
             textSize = 15f
-            setTextColor(Color.rgb(25, 45, 70))
+            setTextColor(TradeMasterTheme.text(this@MainActivity))
             setPadding(16.dp(), 18.dp(), 16.dp(), 18.dp())
-            setBackgroundColor(Color.WHITE)
+            setBackgroundColor(TradeMasterTheme.surface(this@MainActivity))
         }
         content.addView(statusView)
         autoMonitorStatusView = statusView
@@ -1387,12 +1606,12 @@ class MainActivity : Activity() {
                         val candidateColor = when {
                             candidate.confirmed &&
                                 candidate.direction == TimeframeDirection.BULLISH &&
-                                candidate.score >= 85 -> Color.rgb(0, 150, 70)
+                                candidate.score >= 85 -> TradeMasterTheme.success(this@MainActivity)
                             candidate.confirmed &&
-                                candidate.direction == TimeframeDirection.BEARISH -> Color.rgb(200, 45, 50)
+                                candidate.direction == TimeframeDirection.BEARISH -> TradeMasterTheme.danger(this@MainActivity)
                             candidate.direction == TimeframeDirection.NEUTRAL ||
-                                !candidate.confirmed -> Color.rgb(220, 160, 0)
-                            else -> Color.rgb(110, 110, 110)
+                                !candidate.confirmed -> TradeMasterTheme.caution(this@MainActivity)
+                            else -> TradeMasterTheme.muted(this@MainActivity)
                         }
                         val markerStart = formatted.length
                         formatted.append("● ")
@@ -1411,7 +1630,7 @@ class MainActivity : Activity() {
                             val reviewMarkerStart = formatted.length
                             formatted.append("● ")
                             formatted.setSpan(
-                                ForegroundColorSpan(reviewColors[symbol] ?: Color.DKGRAY),
+                                ForegroundColorSpan(reviewColors[symbol] ?: TradeMasterTheme.muted(this@MainActivity)),
                                 reviewMarkerStart,
                                 formatted.length - 1,
                                 Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
@@ -1450,12 +1669,12 @@ class MainActivity : Activity() {
                         if (thisScan != opportunityScanId) return@analyze
                         if (review != null) {
                             reviewColors[snapshot.symbol] = when (review.direction) {
-                                "bullish" -> if (review.priority == "high") Color.rgb(0, 128, 64) else Color.rgb(170, 125, 0)
-                                "bearish" -> Color.rgb(190, 35, 45)
-                                else -> Color.rgb(170, 125, 0)
+                                "bullish" -> if (review.priority == "high") TradeMasterTheme.success(this@MainActivity) else TradeMasterTheme.caution(this@MainActivity)
+                                "bearish" -> TradeMasterTheme.danger(this@MainActivity)
+                                else -> TradeMasterTheme.caution(this@MainActivity)
                             }
                         } else {
-                            reviewColors[snapshot.symbol] = Color.DKGRAY
+                            reviewColors[snapshot.symbol] = TradeMasterTheme.muted(this@MainActivity)
                         }
                         val reviewText = if (review != null) {
                             val direction = when (review.direction) {
@@ -1694,9 +1913,9 @@ class MainActivity : Activity() {
         val marketView = TextView(this).apply {
             text = "در حال آماده‌سازی بازار..."
             textSize = 15f
-            setTextColor(Color.rgb(25, 45, 70))
+            setTextColor(TradeMasterTheme.text(this@MainActivity))
             setPadding(16.dp(), 18.dp(), 16.dp(), 18.dp())
-            setBackgroundColor(Color.WHITE)
+            setBackgroundColor(TradeMasterTheme.surface(this@MainActivity))
         }
         val marketParams = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
@@ -1889,7 +2108,7 @@ class MainActivity : Activity() {
             val w = width.toFloat()
             val h = height.toFloat()
 
-            canvas.drawColor(Color.WHITE)
+            canvas.drawColor(TradeMasterTheme.surface(this@MainActivity))
 
             if (values.size < 2) return
 
@@ -1903,7 +2122,7 @@ class MainActivity : Activity() {
             val top = 25f
             val bottom = h - 30f
 
-            paint.color = Color.LTGRAY
+            paint.color = TradeMasterTheme.border(this@MainActivity)
             paint.strokeWidth = 1f
             paint.style = Paint.Style.STROKE
 
@@ -1942,14 +2161,14 @@ class MainActivity : Activity() {
                 }
             }
 
-            paint.color = Color.rgb(20, 110, 190)
+            paint.color = TradeMasterTheme.accent(this@MainActivity)
             paint.strokeWidth = 4f
             paint.style = Paint.Style.STROKE
 
             canvas.drawPath(path, paint)
 
             paint.style = Paint.Style.FILL
-            paint.color = Color.rgb(20, 42, 75)
+            paint.color = TradeMasterTheme.text(this@MainActivity)
             paint.textSize = 11.dp().toFloat()
 
             canvas.drawText(
@@ -1990,7 +2209,7 @@ class MainActivity : Activity() {
             val w = width.toFloat()
             val h = height.toFloat()
 
-            canvas.drawColor(Color.WHITE)
+            canvas.drawColor(TradeMasterTheme.surface(this@MainActivity))
 
             if (values.size < 2) return
 
@@ -2004,7 +2223,7 @@ class MainActivity : Activity() {
             val top = 35f
             val bottom = h - 25f
 
-            paint.color = Color.LTGRAY
+            paint.color = TradeMasterTheme.border(this@MainActivity)
             paint.strokeWidth = 1f
             paint.style = Paint.Style.STROKE
 
@@ -2043,14 +2262,14 @@ class MainActivity : Activity() {
                 }
             }
 
-            paint.color = Color.rgb(220, 125, 35)
+            paint.color = TradeMasterTheme.caution(this@MainActivity)
             paint.strokeWidth = 3f
             paint.style = Paint.Style.STROKE
 
             canvas.drawPath(path, paint)
 
             paint.style = Paint.Style.FILL
-            paint.color = Color.rgb(25, 55, 90)
+            paint.color = TradeMasterTheme.text(this@MainActivity)
             paint.textSize = 13.dp().toFloat()
 
             canvas.drawText(

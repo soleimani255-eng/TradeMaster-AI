@@ -27,8 +27,13 @@ data class Trade(
     val status: TradeStatus,
     val exitPrice: Double,
     val profitLoss: Double,
-    val date: String
-)
+    val date: String,
+    val closedAtMillis: Long = 0L,
+    val fees: Double = 0.0
+) {
+    val netProfitLoss: Double
+        get() = profitLoss - fees
+}
 
 object TradeManager {
 
@@ -67,7 +72,9 @@ object TradeManager {
                         status = TradeStatus.valueOf(item.getString("status")),
                         exitPrice = item.optDouble("exit", 0.0),
                         profitLoss = item.optDouble("pnl", 0.0),
-                        date = item.optString("date", "")
+                        date = item.optString("date", ""),
+                        closedAtMillis = item.optLong("closedAtMillis", 0L),
+                        fees = item.optDouble("fees", 0.0)
                     )
                 )
             } catch (_: Exception) {
@@ -116,7 +123,8 @@ object TradeManager {
             status = TradeStatus.OPEN,
             exitPrice = 0.0,
             profitLoss = 0.0,
-            date = now()
+            date = now(),
+            closedAtMillis = 0L
         )
 
         trades.add(trade)
@@ -127,9 +135,10 @@ object TradeManager {
     fun closeTrade(
         prefs: android.content.SharedPreferences,
         id: Long,
-        exitPrice: Double
+        exitPrice: Double,
+        fees: Double = 0.0
     ): Boolean {
-        if (!exitPrice.isFinite() || exitPrice <= 0.0) return false
+        if (!exitPrice.isFinite() || exitPrice <= 0.0 || !fees.isFinite() || fees < 0.0) return false
 
         val trades = getTrades(prefs).toMutableList()
         val index = trades.indexOfFirst {
@@ -151,7 +160,9 @@ object TradeManager {
         trades[index] = trade.copy(
             status = TradeStatus.CLOSED,
             exitPrice = exitPrice,
-            profitLoss = pnl
+            profitLoss = pnl,
+            closedAtMillis = System.currentTimeMillis(),
+            fees = fees
         )
 
         save(prefs, trades)
@@ -201,6 +212,8 @@ object TradeManager {
                     put("exit", trade.exitPrice)
                     put("pnl", trade.profitLoss)
                     put("date", trade.date)
+                    put("closedAtMillis", trade.closedAtMillis)
+                    put("fees", trade.fees)
                 }
             )
         }
