@@ -260,92 +260,163 @@ class MainActivity : Activity() {
         setupScreen("داشبورد")
 
         addCard(
-            "خوش آمدید",
-            "دستیار هوشمند تحلیل و مدیریت معاملات"
+            "به TradeMaster AI خوش آمدید",
+            "دستیار هوشمند تحلیل بازار و مدیریت معاملات"
         )
 
-        addCard("نسخه برنامه", appVersion)
-
-        addCard(
-            "وضعیت بازار",
-            "دریافت اطلاعات رمزارزها از Binance"
-        )
-
-        addCard(
-            "قیمت نمونه",
-            formatPrice(prices.last())
-        )
-
-        addCard(
-            "نمودار قیمت آزمایشی",
-            "این نمودار برای نمایش عملکرد برنامه است."
-        )
-
-        content.addView(PriceChartView(prices))
-
-        addActionButton("بازار رمزارزها") {
-            showCryptoMarket()
+        val rowOne = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
         }
+        addHomeCategoryCard(
+            rowOne, "📈", "بازارها",
+            "رمزارزها و بورس ایران"
+        ) { showCategoryMenu(
+            "بازارها",
+            "بازار موردنظر را برای مشاهده اطلاعات و تحلیل انتخاب کنید.",
+            listOf(
+                "بازار رمزارزها" to { showCryptoMarket() },
+                "بورس ایران" to { showIranStockMarket() }
+            )
+        ) }
+        addHomeCategoryCard(
+            rowOne, "🧠", "تحلیل و فرصت‌ها",
+            "سیگنال، اندیکاتور و بک‌تست"
+        ) { showCategoryMenu(
+            "تحلیل و فرصت‌ها",
+            "ابزارهای بررسی بازار و شناسایی فرصت‌های معاملاتی.",
+            listOf(
+                "فرصت‌های معاملاتی" to { showOpportunities() },
+                "تحلیل و دریافت سیگنال" to { showSignals() },
+                "اندیکاتورهای تکنیکال" to { showTechnical() },
+                "آزمایش استراتژی و بک‌تست" to { showBacktest() },
+                "تاریخچه سیگنال‌ها" to { showHistory() }
+            )
+        ) }
+        content.addView(rowOne)
 
-        addActionButton("بورس ایران") {
-            showIranStockMarket()
+        val rowTwo = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
         }
+        addHomeCategoryCard(
+            rowTwo, "💼", "پرتفوی و معاملات",
+            "دارایی‌ها، معاملات و گزارش‌ها"
+        ) { showCategoryMenu(
+            "پرتفوی و معاملات",
+            "مدیریت دارایی‌ها، ثبت معاملات و مشاهده عملکرد.",
+            listOf(
+                "مدیریت پرتفوی بورس ایران" to {
+                    setupScreen("مدیریت پرتفوی بورس ایران")
+                    IranPortfolioScreen(this, content) { showIranStockMarket() }.show()
+                },
+                "مدیریت معاملات و گزارش‌ها" to { showTrades() }
+            )
+        ) }
+        addHomeCategoryCard(
+            rowTwo, "🛡️", "ریسک و خودکار",
+            "مدیریت ریسک و کنترل‌های ایمنی"
+        ) { showCategoryMenu(
+            "ریسک و معامله‌گری خودکار",
+            "ابزارهای مدیریت ریسک و تنظیم محدودیت‌های معامله‌گری خودکار.",
+            listOf(
+                "مدیریت ریسک" to { showRisk() },
+                "کنترل‌های معامله‌گری خودکار" to {
+                    setupScreen("کنترل‌های معامله‌گری خودکار")
+                    AutomatedTradingControlScreen(this, content) { showHome() }.show()
+                }
+            )
+        ) }
+        content.addView(rowTwo)
 
-        addActionButton("مدیریت پرتفوی بورس ایران") {
-            setupScreen("مدیریت پرتفوی بورس ایران")
-            IranPortfolioScreen(this, content) { showIranStockMarket() }.show()
+        val rowThree = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
         }
-
-        addActionButton("اتصال و مدیریت کارگزاری‌ها") {
-            setupScreen("مدیریت کارگزاری‌ها")
-            BrokerIntegrationScreen(this, content) { showHome() }.show()
-        }
-
-        addActionButton("فرصت‌های معاملاتی") {
-            showOpportunities()
-        }
-
-        addActionButton("تنظیمات هوش مصنوعی") {
-            showAiSettings()
-        }
-
-        addActionButton("آزمایش استراتژی و بک‌تست") {
-            showBacktest()
-        }
-
-        addActionButton("کنترل‌های معامله‌گری خودکار") {
-            setupScreen("کنترل‌های معامله‌گری خودکار")
-            AutomatedTradingControlScreen(this, content) { showHome() }.show()
-        }
-
-        addActionButton("پایش پس‌زمینه و اعلان‌ها") {
-            showBackgroundMonitoring()
-        }
-
-        addActionButton("تحلیل و دریافت سیگنال") {
-            showSignals()
-        }
-
-        addActionButton("تاریخچه سیگنال‌ها") {
-            showHistory()
-        }
-
-        addActionButton("مدیریت ریسک") {
-            showRisk()
-        }
-
-        addActionButton("مدیریت معاملات") {
-            showTrades()
-        }
-
-        addActionButton("اندیکاتورهای تکنیکال") {
-            showTechnical()
-        }
+        addHomeCategoryCard(
+            rowThree, "🔗", "کارگزاری‌ها",
+            "اتصال و مدیریت حساب‌ها"
+        ) { showCategoryMenu(
+            "کارگزاری‌ها و اتصالات",
+            "مدیریت اتصال به کارگزاری‌های پشتیبانی‌شده.",
+            listOf(
+                "اتصال و مدیریت کارگزاری‌ها" to {
+                    setupScreen("مدیریت کارگزاری‌ها")
+                    BrokerIntegrationScreen(this, content) { showHome() }.show()
+                }
+            )
+        ) }
+        addHomeCategoryCard(
+            rowThree, "⚙️", "تنظیمات و پایش",
+            "هوش مصنوعی و اعلان‌ها"
+        ) { showCategoryMenu(
+            "تنظیمات و پایش",
+            "تنظیم سرویس هوش مصنوعی و پایش بازار.",
+            listOf(
+                "تنظیمات هوش مصنوعی" to { showAiSettings() },
+                "پایش پس‌زمینه و اعلان‌ها" to { showBackgroundMonitoring() }
+            )
+        ) }
+        content.addView(rowThree)
 
         addWarning(
-            "نمودار نمونه است. اطلاعات واقعی بازار " +
-                "از صفحه بازار رمزارزها دریافت می‌شود."
+            "تحلیل‌ها و سیگنال‌ها ابزار کمکی تصمیم‌گیری هستند. " +
+                "پیش از هر معامله، داده‌ها و محدودیت‌های ریسک را بررسی کنید."
         )
+    }
+
+    private fun addHomeCategoryCard(
+        parent: LinearLayout,
+        icon: String,
+        title: String,
+        subtitle: String,
+        action: () -> Unit
+    ) {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(12.dp(), 12.dp(), 12.dp(), 12.dp())
+            setBackgroundColor(Color.WHITE)
+            elevation = 2.dp().toFloat()
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { action() }
+        }
+
+        val iconView = TextView(this).apply {
+            text = icon
+            textSize = 25f
+            setPadding(0, 0, 0, 5.dp())
+        }
+        val titleView = TextView(this).apply {
+            text = title
+            textSize = 15f
+            setTextColor(Color.rgb(20, 42, 75))
+        }
+        val subtitleView = TextView(this).apply {
+            text = subtitle
+            textSize = 11f
+            setTextColor(Color.rgb(95, 105, 118))
+            setPadding(0, 4.dp(), 0, 0)
+        }
+
+        card.addView(iconView)
+        card.addView(titleView)
+        card.addView(subtitleView)
+
+        val params = LinearLayout.LayoutParams(0, 116.dp(), 1f).apply {
+            setMargins(4.dp(), 5.dp(), 4.dp(), 5.dp())
+        }
+        parent.addView(card, params)
+    }
+
+    private fun showCategoryMenu(
+        title: String,
+        description: String,
+        options: List<Pair<String, () -> Unit>>
+    ) {
+        setupScreen(title)
+        addCard(title, description)
+        options.forEach { option ->
+            addActionButton(option.first, option.second)
+        }
     }
 
     fun showIranStockMarket() {
