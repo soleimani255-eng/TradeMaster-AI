@@ -503,7 +503,7 @@ class MainActivity : Activity() {
         options: List<Pair<String, () -> Unit>>
     ) {
         setupScreen(title)
-        addCard(title, description)
+        TradeMasterHelp.add(this, content, description, "راهنمای $title")
         options.forEach { option ->
             addActionButton(option.first, option.second)
         }
@@ -518,9 +518,10 @@ class MainActivity : Activity() {
         setupScreen("ظاهر برنامه")
         val current = getSharedPreferences(uiPrefsName, MODE_PRIVATE)
             .getString(uiThemeKey, "dark") ?: "dark"
-        addCard(
-            "شخصی‌سازی ظاهر TradeMaster AI",
-            "تم دلخواه را انتخاب کنید. انتخاب شما ذخیره می‌شود و در همه بخش‌هایی که به پوسته عمومی برنامه متصل شده‌اند اعمال خواهد شد."
+        TradeMasterHelp.add(
+            this, content,
+            "تم دلخواه را انتخاب کنید. انتخاب شما ذخیره می‌شود و در همه بخش‌هایی که به پوسته عمومی برنامه متصل شده‌اند اعمال خواهد شد.",
+            "راهنمای تنظیم ظاهر"
         )
         addCard(
             "وضعیت فعلی",
@@ -546,13 +547,10 @@ class MainActivity : Activity() {
         val prefs = getSharedPreferences(aiPrefsName, MODE_PRIVATE)
         val currentUrl = prefs.getString(aiGatewayUrlKey, "").orEmpty()
 
-        addCard(
-            "انتخاب سرویس‌دهنده هوش مصنوعی",
-            "حالت رایگان: تحلیل الگوریتمی همیشه فعال است. امکان اتصال به سرویس ابری رایگان Groq نیز در معماری پیش‌بینی شده است؛ فعال‌سازی آن پس از آماده‌سازی حساب و کلید امن سرور انجام می‌شود. در آینده OpenAI به‌عنوان گزینه پولی قابل فعال‌سازی است؛ برنامه هرگز خودکار به سرویس پولی منتقل نمی‌شود."
-        )
-        addCard(
-            "حریم خصوصی و امنیت",
-            "کلیدهای سرویس AI داخل گوشی یا فایل APK ذخیره نمی‌شوند. ارتباط فقط از طریق HTTPS و با اعتبارسنجی Firebase App Check انجام می‌شود."
+        TradeMasterHelp.add(
+            this, content,
+            "حالت رایگان: تحلیل الگوریتمی همیشه فعال است. امکان اتصال به سرویس ابری رایگان Groq نیز در معماری پیش‌بینی شده است؛ فعال‌سازی آن پس از آماده‌سازی حساب و کلید امن سرور انجام می‌شود. در آینده OpenAI به‌عنوان گزینه پولی قابل فعال‌سازی است؛ برنامه هرگز خودکار به سرویس پولی منتقل نمی‌شود.\n\nکلیدهای سرویس AI داخل گوشی یا فایل APK ذخیره نمی‌شوند. ارتباط فقط از طریق HTTPS و با اعتبارسنجی Firebase App Check انجام می‌شود.",
+            "راهنمای هوش مصنوعی و حریم خصوصی"
         )
 
         val urlInput = EditText(this).apply {
@@ -736,15 +734,10 @@ class MainActivity : Activity() {
 
     private fun showBacktest() {
         setupScreen("آزمایش استراتژی رمزارزها")
-        addCard(
-            "بک‌تست تاریخی",
-            "استراتژی روی کندل‌های گذشته و بدون استفاده از اطلاعات آینده شبیه‌سازی می‌شود. " +
-                "کارمزد و لغزش قیمت نیز در محاسبات لحاظ می‌شوند."
-        )
-        addCard(
-            "فرض‌های بک‌تست",
-            "کارمزد هر سمت: ۰٫۱٪ | لغزش هر سمت: ۰٫۰۵٪ | حداقل امتیاز سیگنال: ۶۵ | " +
-                "حداکثر نگهداری: ۴۸ کندل"
+        TradeMasterHelp.add(
+            this, content,
+            "استراتژی روی کندل‌های گذشته و بدون استفاده از اطلاعات آینده شبیه‌سازی می‌شود. کارمزد و لغزش قیمت نیز در محاسبات لحاظ می‌شوند.\n\nکارمزد هر سمت: ۰٫۱٪ | لغزش هر سمت: ۰٫۰۵٪ | حداقل امتیاز سیگنال: ۶۵ | حداکثر نگهداری: ۴۸ کندل",
+            "راهنمای بک‌تست و فرض‌های محاسبه"
         )
         addWarning(
             "نتیجه بک‌تست تضمین‌کننده عملکرد آینده نیست. در صورت برخورد حد ضرر و حد سود " +
