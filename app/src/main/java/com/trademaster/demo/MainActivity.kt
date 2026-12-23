@@ -1606,12 +1606,12 @@ class MainActivity : Activity() {
                         val candidateColor = when {
                             candidate.confirmed &&
                                 candidate.direction == TimeframeDirection.BULLISH &&
-                                candidate.score >= 85 -> Color.rgb(0, 150, 70)
+                                candidate.score >= 85 -> TradeMasterTheme.success(this@MainActivity)
                             candidate.confirmed &&
-                                candidate.direction == TimeframeDirection.BEARISH -> Color.rgb(200, 45, 50)
+                                candidate.direction == TimeframeDirection.BEARISH -> TradeMasterTheme.danger(this@MainActivity)
                             candidate.direction == TimeframeDirection.NEUTRAL ||
-                                !candidate.confirmed -> Color.rgb(220, 160, 0)
-                            else -> Color.rgb(110, 110, 110)
+                                !candidate.confirmed -> TradeMasterTheme.caution(this@MainActivity)
+                            else -> TradeMasterTheme.muted(this@MainActivity)
                         }
                         val markerStart = formatted.length
                         formatted.append("● ")
@@ -1630,7 +1630,7 @@ class MainActivity : Activity() {
                             val reviewMarkerStart = formatted.length
                             formatted.append("● ")
                             formatted.setSpan(
-                                ForegroundColorSpan(reviewColors[symbol] ?: Color.DKGRAY),
+                                ForegroundColorSpan(reviewColors[symbol] ?: TradeMasterTheme.muted(this@MainActivity)),
                                 reviewMarkerStart,
                                 formatted.length - 1,
                                 Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
@@ -1669,12 +1669,12 @@ class MainActivity : Activity() {
                         if (thisScan != opportunityScanId) return@analyze
                         if (review != null) {
                             reviewColors[snapshot.symbol] = when (review.direction) {
-                                "bullish" -> if (review.priority == "high") Color.rgb(0, 128, 64) else Color.rgb(170, 125, 0)
-                                "bearish" -> Color.rgb(190, 35, 45)
-                                else -> Color.rgb(170, 125, 0)
+                                "bullish" -> if (review.priority == "high") TradeMasterTheme.success(this@MainActivity) else TradeMasterTheme.caution(this@MainActivity)
+                                "bearish" -> TradeMasterTheme.danger(this@MainActivity)
+                                else -> TradeMasterTheme.caution(this@MainActivity)
                             }
                         } else {
-                            reviewColors[snapshot.symbol] = Color.DKGRAY
+                            reviewColors[snapshot.symbol] = TradeMasterTheme.muted(this@MainActivity)
                         }
                         val reviewText = if (review != null) {
                             val direction = when (review.direction) {
