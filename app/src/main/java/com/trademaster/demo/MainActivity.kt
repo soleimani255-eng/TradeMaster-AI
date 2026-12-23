@@ -291,7 +291,17 @@ class MainActivity : Activity() {
             isClickable = true
             isFocusable = true
             contentDescription = title
-            setBackgroundResource(android.R.attr.selectableItemBackground)
+            val rippleBackground = android.util.TypedValue()
+            theme.resolveAttribute(
+                android.R.attr.selectableItemBackground,
+                rippleBackground,
+                true
+            )
+            if (rippleBackground.resourceId != 0) {
+                setBackgroundResource(rippleBackground.resourceId)
+            } else {
+                setBackgroundColor(Color.TRANSPARENT)
+            }
             setOnClickListener { action() }
 
             addView(TextView(this@MainActivity).apply {
