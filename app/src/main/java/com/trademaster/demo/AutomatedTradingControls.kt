@@ -120,13 +120,13 @@ object AutomatedTradingSafetyStore {
             .putBoolean("emergency_stop", true)
             .commit()
 
-    fun resetStopForSimulation(activity: Activity): Boolean {
+    fun prepareSimulation(activity: Activity): Boolean {
         val current = load(activity)
         if (!current.settingsSaved) return false
         return activity.getSharedPreferences(PREFS, Activity.MODE_PRIVATE)
             .edit()
             .putBoolean("emergency_stop", false)
-            .putBoolean("simulation_armed", false)
+            .putBoolean("simulation_armed", true)
             .commit()
     }
 }
@@ -241,8 +241,8 @@ class AutomatedTradingControlScreen(
                 )
                 .setNegativeButton("انصراف", null)
                 .setPositiveButton("تأیید") { _, _ ->
-                    if (AutomatedTradingSafetyStore.resetStopForSimulation(activity)) {
-                        toast("قفل برای مرحله شبیه‌سازی آماده شد؛ موتور هنوز اجرا نمی‌شود.")
+                    if (AutomatedTradingSafetyStore.prepareSimulation(activity)) {
+                        toast("مجوز شبیه‌سازی آماده شد؛ موتور هنوز اجرا نمی‌شود.")
                     } else toast("بازنشانی قفل انجام نشد.")
                     show()
                 }
