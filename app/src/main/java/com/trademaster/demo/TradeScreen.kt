@@ -27,6 +27,9 @@ class TradeScreen(
         Activity.MODE_PRIVATE
     )
 
+    private var symbolFilter: String = ""
+    private var statusFilter: TradeStatus? = null
+
     private fun dp(value: Int): Int {
         return (value * activity.resources.displayMetrics.density).toInt()
     }
@@ -52,6 +55,10 @@ class TradeScreen(
             it.status == TradeStatus.CLOSED
         }
 
+        val visibleTrades = trades.filter { matchesTradeFilter(it) }
+        val visibleOpenTrades = visibleTrades.filter { it.status == TradeStatus.OPEN }
+        val visibleClosedTrades = visibleTrades.filter { it.status == TradeStatus.CLOSED }
+
         val totalProfitLoss = closedTrades.sumOf {
             it.netProfitLoss
         }
@@ -76,28 +83,48 @@ class TradeScreen(
         showSymbolPerformance(closedTrades)
         showRecentPerformance(closedTrades)
 
+        addTitle("فیلتر تاریخچه معاملات")
+        addButton("تنظیم فیلتر نماد و وضعیت") {
+            showTradeFilterDialog()
+        }
+        addButton("پاک کردن فیلترها") {
+            symbolFilter = ""
+            statusFilter = null
+            show()
+        }
+        val filterDescription = buildString {
+            append("تعداد معاملات مطابق فیلتر: ${visibleTrades.size}")
+            if (symbolFilter.isNotBlank()) append("\nنماد: $symbolFilter")
+            append("\nوضعیت: " + when (statusFilter) {
+                TradeStatus.OPEN -> "باز"
+                TradeStatus.CLOSED -> "بسته‌شده"
+                null -> "همه"
+            })
+        }
+        addCard("فیلتر فعال", filterDescription)
+
         addTitle("معاملات باز")
 
-        if (openTrades.isEmpty()) {
+        if (visibleOpenTrades.isEmpty()) {
             addCard(
                 "معامله‌ای وجود ندارد",
                 "هنوز معامله بازی ثبت نشده است."
             )
         } else {
-            openTrades.reversed().forEach { trade ->
+            visibleOpenTrades.reversed().forEach { trade ->
                 showTradeCard(trade)
             }
         }
 
         addTitle("معاملات بسته‌شده")
 
-        if (closedTrades.isEmpty()) {
+        if (visibleClosedTrades.isEmpty()) {
             addCard(
                 "تاریخچه خالی است",
                 "هنوز معامله بسته‌شده‌ای وجود ندارد."
             )
         } else {
-            closedTrades.reversed().forEach { trade ->
+            visibleClosedTrades.reversed().forEach { trade ->
                 showTradeCard(trade)
             }
         }
@@ -227,6 +254,73 @@ class TradeScreen(
             "${dateFormat.format(Date(start))}: ${formatMoney(pnl)} | ${dailyTrades.size} معامله"
         }
         addCard("عملکرد ۷ روز اخیر", lines.joinToString("\n"))
+    }
+
+
+    private fun matchesTradeFilter(trade: Trade): Boolean {
+        val symbolMatches = symbolFilter.isBlank() ||
+            trade.symbol.contains(symbolFilter.trim(), ignoreCase = true)
+        val statusMatches = statusFilter == null || trade.status == statusFilter
+        return symbolMatches && statusMatches
+    }
+
+    private fun showTradeFilterDialog() {
+        val layout = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(8))
+        }
+
+        val symbolInput = EditText(activity).apply {
+            hint = "نماد یا بخشی از نماد"
+            setSingleLine(true)
+            setText(symbolFilter)
+            textSize = 15f
+        }
+        layout.addView(
+            symbolInput,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(52)
+            )
+        )
+
+        val statusGroup = android.widget.RadioGroup(activity).apply {
+            orientation = android.widget.RadioGroup.VERTICAL
+        }
+        val all = android.widget.RadioButton(activity).apply {
+            id = View.generateViewId()
+            text = "همه معاملات"
+            isChecked = statusFilter == null
+        }
+        val open = android.widget.RadioButton(activity).apply {
+            id = View.generateViewId()
+            text = "فقط معاملات باز"
+            isChecked = statusFilter == TradeStatus.OPEN
+        }
+        val closed = android.widget.RadioButton(activity).apply {
+            id = View.generateViewId()
+            text = "فقط معاملات بسته‌شده"
+            isChecked = statusFilter == TradeStatus.CLOSED
+        }
+        statusGroup.addView(all)
+        statusGroup.addView(open)
+        statusGroup.addView(closed)
+        layout.addView(statusGroup)
+
+        AlertDialog.Builder(activity)
+            .setTitle("فیلتر تاریخچه")
+            .setView(layout)
+            .setPositiveButton("اعمال فیلتر") { _, _ ->
+                symbolFilter = symbolInput.text.toString().trim().uppercase(Locale.ROOT)
+                statusFilter = when (statusGroup.checkedRadioButtonId) {
+                    open.id -> TradeStatus.OPEN
+                    closed.id -> TradeStatus.CLOSED
+                    else -> null
+                }
+                show()
+            }
+            .setNegativeButton("انصراف", null)
+            .show()
     }
 
     private fun showAddTradeDialog() {
