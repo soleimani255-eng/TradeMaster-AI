@@ -84,6 +84,7 @@ class TradeScreen(
         showPerformanceSummary(closedTrades)
         showSymbolPerformance(closedTrades)
         showRecentPerformance(closedTrades)
+        showMonthlyPerformance(closedTrades)
 
         addTitle("فیلتر تاریخچه معاملات")
         addButton("تنظیم فیلتر نماد و وضعیت") {
@@ -261,6 +262,45 @@ class TradeScreen(
         addCard("عملکرد ۷ روز اخیر", lines.joinToString("\n"))
     }
 
+
+    private fun showMonthlyPerformance(closedTrades: List<Trade>) {
+        val knownCloseTimes = closedTrades.filter { it.closedAtMillis > 0L }
+        if (knownCloseTimes.isEmpty()) return
+
+        val monthFormat = SimpleDateFormat("yyyy/MM", Locale.US)
+        val calendar = Calendar.getInstance()
+        calendar.set(Calendar.DAY_OF_MONTH, 1)
+        calendar.set(Calendar.HOUR_OF_DAY, 0)
+        calendar.set(Calendar.MINUTE, 0)
+        calendar.set(Calendar.SECOND, 0)
+        calendar.set(Calendar.MILLISECOND, 0)
+
+        val lines = (5 downTo 0).map { offset ->
+            val month = (calendar.clone() as Calendar).apply {
+                add(Calendar.MONTH, -offset)
+            }
+            val start = month.timeInMillis
+            val end = (month.clone() as Calendar).apply {
+                add(Calendar.MONTH, 1)
+            }.timeInMillis
+            val monthTrades = knownCloseTimes.filter {
+                it.closedAtMillis >= start && it.closedAtMillis < end
+            }
+            val net = monthTrades.sumOf { it.netProfitLoss }
+            val wins = monthTrades.count { it.netProfitLoss > 0.0 }
+            val losses = monthTrades.count { it.netProfitLoss < 0.0 }
+            "${monthFormat.format(Date(start))}: ${formatMoney(net)} | " +
+                "${monthTrades.size} معامله | سودده: $wins | زیان‌ده: $losses"
+        }
+
+        val legacyCount = closedTrades.count { it.closedAtMillis <= 0L }
+        val note = if (legacyCount > 0) {
+            "\\n$legacyCount معامله قدیمی به دلیل نداشتن زمان خروج در گزارش ماهانه لحاظ نشده است."
+        } else {
+            ""
+        }
+        addCard("عملکرد ماهانه (۶ ماه اخیر)", lines.joinToString("\\n") + note)
+    }
 
     private fun copyTradesCsv(trades: List<Trade>) {
         if (trades.isEmpty()) {
