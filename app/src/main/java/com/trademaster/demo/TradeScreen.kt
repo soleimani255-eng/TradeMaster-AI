@@ -12,6 +12,9 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import java.util.Locale
+import java.util.Calendar
+import java.text.SimpleDateFormat
+import java.util.Date
 import kotlin.math.abs
 
 class TradeScreen(
@@ -70,6 +73,8 @@ class TradeScreen(
         )
 
         showPerformanceSummary(closedTrades)
+        showSymbolPerformance(closedTrades)
+        showRecentPerformance(closedTrades)
 
         addTitle("معاملات باز")
 
@@ -170,6 +175,53 @@ class TradeScreen(
             "بدترین معامله: ${formatMoney(worstTrade)}"
 
         addCard("عملکرد معاملاتی", message)
+    }
+
+
+    private fun showSymbolPerformance(closedTrades: List<Trade>) {
+        if (closedTrades.isEmpty()) return
+        addTitle("عملکرد به تفکیک نماد")
+        closedTrades.groupBy { it.symbol }
+            .mapValues { (_, items) -> items.sumOf { it.profitLoss } to items }
+            .toList()
+            .sortedByDescending { it.second.first }
+            .forEach { (symbol, result) ->
+                val (netPnl, items) = result
+                val wins = items.count { it.profitLoss > 0.0 }
+                val winRate = wins * 100.0 / items.size
+                val average = netPnl / items.size
+                addCard(
+                    symbol,
+                    "تعداد معاملات بسته‌شده: ${items.size}\n" +
+                        "سودده: $wins | درصد برد: ${formatMoney(winRate)}٪\n" +
+                        "سود و زیان خالص ثبت‌شده: ${formatMoney(netPnl)}\n" +
+                        "میانگین هر معامله: ${formatMoney(average)}"
+                )
+            }
+    }
+
+    private fun showRecentPerformance(closedTrades: List<Trade>) {
+        val knownCloseTimes = closedTrades.filter { it.closedAtMillis > 0L }
+        if (knownCloseTimes.isEmpty()) return
+
+        val calendar = Calendar.getInstance()
+        calendar.set(Calendar.HOUR_OF_DAY, 0)
+        calendar.set(Calendar.MINUTE, 0)
+        calendar.set(Calendar.SECOND, 0)
+        calendar.set(Calendar.MILLISECOND, 0)
+        val todayStart = calendar.timeInMillis
+        val dayMillis = 24L * 60L * 60L * 1000L
+        val dateFormat = SimpleDateFormat("MM/dd", Locale.getDefault())
+        val lines = (6 downTo 0).map { offset ->
+            val start = todayStart - offset * dayMillis
+            val end = start + dayMillis
+            val dailyTrades = knownCloseTimes.filter {
+                it.closedAtMillis >= start && it.closedAtMillis < end
+            }
+            val pnl = dailyTrades.sumOf { it.profitLoss }
+            "${dateFormat.format(Date(start))}: ${formatMoney(pnl)} | ${dailyTrades.size} معامله"
+        }
+        addCard("عملکرد ۷ روز اخیر", lines.joinToString("\n"))
     }
 
     private fun showAddTradeDialog() {
