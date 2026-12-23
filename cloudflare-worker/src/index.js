@@ -259,6 +259,23 @@ async function handleAnalyze(request, env) {
     if (snapshot.base_signal === "BUY" && analysis.direction !== "bullish") analysis.priority = "low";
     if (snapshot.base_signal === "SELL" && analysis.direction !== "bearish") analysis.priority = "low";
 
+    // Iranian-stock priority is gated by observable liquidity, independently of the technical quality score.
+    // Missing or zero quote volume / trade count means high priority is not permitted.
+    if (snapshot.market_type === "iran_stock") {
+      const tradeVolume = snapshot.indicators.trade_volume;
+      const tradeCount = snapshot.indicators.trade_count;
+      const liquidityUnavailable =
+        typeof tradeVolume !== "number" || tradeVolume <= 0 ||
+        typeof tradeCount !== "number" || tradeCount <= 0;
+      if (liquidityUnavailable) {
+        analysis.priority = "low";
+        const liquidityWarning = "به‌دلیل صفر یا نامشخص بودن حجم معاملات یا تعداد معاملات، نقدشوندگی تأیید نشده و اولویت معاملاتی به پایین محدود شده است.";
+        if (!analysis.risk_factors.includes(liquidityWarning)) {
+          analysis.risk_factors.push(liquidityWarning);
+        }
+      }
+    }
+
     // For Iranian stocks, derive invalidation/neutral-resolution conditions deterministically from the exact supplied indicators.
     if (snapshot.market_type === "iran_stock") {
       const groundedConditions = buildIranStockInvalidation(analysis.direction, snapshot.indicators);
