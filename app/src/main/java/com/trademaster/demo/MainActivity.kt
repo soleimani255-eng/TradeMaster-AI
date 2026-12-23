@@ -262,6 +262,11 @@ class MainActivity : Activity() {
             showBacktest()
         }
 
+        addActionButton("کنترل‌های معامله‌گری خودکار") {
+            setupScreen("کنترل‌های معامله‌گری خودکار")
+            AutomatedTradingControlScreen(this, content) { showHome() }.show()
+        }
+
         addActionButton("پایش پس‌زمینه و اعلان‌ها") {
             showBackgroundMonitoring()
         }
