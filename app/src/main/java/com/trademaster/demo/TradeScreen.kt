@@ -668,7 +668,7 @@ class TradeScreen(
         val view = TextView(activity).apply {
             this.text = text
             textSize = 19f
-            setTextColor(Color.rgb(20, 42, 75))
+            setTextColor(TradeMasterTheme.text(activity))
             setPadding(0, dp(18), 0, dp(10))
         }
 
@@ -679,19 +679,20 @@ class TradeScreen(
         val card = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(12), dp(14), dp(12))
-            setBackgroundColor(Color.WHITE)
+            background = TradeMasterTheme.card(activity)
         }
 
         val heading = TextView(activity).apply {
             text = title
             textSize = 17f
-            setTextColor(Color.rgb(20, 65, 110))
+            setTextColor(TradeMasterTheme.accent(activity))
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
         }
 
         val body = TextView(activity).apply {
             text = message
             textSize = 14f
-            setTextColor(Color.DKGRAY)
+            setTextColor(TradeMasterTheme.secondary(activity))
             setPadding(0, dp(8), 0, 0)
         }
 
@@ -714,6 +715,9 @@ class TradeScreen(
     ) {
         val button = Button(activity).apply {
             this.text = text
+            isAllCaps = false
+            setTextColor(TradeMasterTheme.text(activity))
+            backgroundTintList = android.content.res.ColorStateList.valueOf(TradeMasterTheme.surface(activity))
             setOnClickListener { action() }
         }
 
@@ -730,9 +734,11 @@ class TradeScreen(
         val warning = TextView(activity).apply {
             text = message
             textSize = 13f
-            setTextColor(Color.rgb(130, 75, 10))
+            setTextColor(TradeMasterTheme.warningText(activity))
             setPadding(dp(12), dp(12), dp(12), dp(12))
-            setBackgroundColor(Color.rgb(255, 242, 215))
+            background = TradeMasterTheme.card(activity).apply {
+                setColor(TradeMasterTheme.warningSurface(activity))
+            }
         }
 
         container.addView(warning)

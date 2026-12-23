@@ -31,14 +31,14 @@ class IranStockScreen(
         addText(
             "منبع داده: TSETMC | داده ممکن است با تأخیر باشد و دسترسی سرور در بعضی شبکه‌ها محدود شود.",
             12f,
-            color = Color.rgb(150, 85, 20)
+            color = TradeMasterTheme.warningText(activity)
         )
 
         val searchInput = EditText(activity).apply {
             hint = "نماد یا نام شرکت؛ مانند فولاد"
             textSize = 16f
             setSingleLine(true)
-            setTextColor(Color.rgb(25, 45, 70))
+            TradeMasterTheme.styleInput(activity, this)
         }
         container.addView(searchInput, matchWrap())
 
@@ -269,7 +269,7 @@ class IranStockScreen(
         text: String,
         size: Float,
         bold: Boolean = false,
-        color: Int = Color.rgb(35, 50, 70)
+        color: Int = TradeMasterTheme.text(activity)
     ): TextView = TextView(activity).apply {
         this.text = text
         textSize = size
@@ -285,7 +285,7 @@ class IranStockScreen(
         text: String,
         size: Float,
         bold: Boolean = false,
-        color: Int = Color.rgb(35, 50, 70)
+        color: Int = TradeMasterTheme.text(activity)
     ) {
         if (parent == null) return
         val view = TextView(activity).apply {
@@ -302,6 +302,8 @@ class IranStockScreen(
     private fun addButton(text: String, action: () -> Unit) {
         val button = Button(activity).apply {
             this.text = text
+            setTextColor(TradeMasterTheme.text(activity))
+            backgroundTintList = android.content.res.ColorStateList.valueOf(TradeMasterTheme.surface(activity))
             setOnClickListener { action() }
         }
         container.addView(button, matchWrap())
@@ -312,6 +314,8 @@ class IranStockScreen(
         val button = Button(activity).apply {
             this.text = text
             textSize = 13f
+            setTextColor(TradeMasterTheme.text(activity))
+            backgroundTintList = android.content.res.ColorStateList.valueOf(TradeMasterTheme.surface(activity))
             setOnClickListener { action() }
         }
         parent.addView(button, matchWrap())

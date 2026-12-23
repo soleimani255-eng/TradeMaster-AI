@@ -147,7 +147,7 @@ class AutomatedTradingControlScreen(
     private fun dp(value: Int): Int =
         (value * activity.resources.displayMetrics.density).toInt()
 
-    private fun addText(text: String, size: Float = 14f, bold: Boolean = false, color: Int = Color.rgb(35, 50, 70)) {
+    private fun addText(text: String, size: Float = 14f, bold: Boolean = false, color: Int = TradeMasterTheme.text(activity)) {
         container.addView(TextView(activity).apply {
             this.text = text
             textSize = size
@@ -161,6 +161,9 @@ class AutomatedTradingControlScreen(
     private fun addButton(label: String, action: () -> Unit) {
         container.addView(Button(activity).apply {
             text = label
+            isAllCaps = false
+            setTextColor(TradeMasterTheme.text(activity))
+            backgroundTintList = android.content.res.ColorStateList.valueOf(TradeMasterTheme.surface(activity))
             setOnClickListener { action() }
         }, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
@@ -176,6 +179,7 @@ class AutomatedTradingControlScreen(
                 (if (decimal) InputType.TYPE_NUMBER_FLAG_DECIMAL else 0)
             setText(value)
             textSize = 15f
+            TradeMasterTheme.styleInput(activity, this)
             container.addView(this)
         }
     }
@@ -201,6 +205,7 @@ class AutomatedTradingControlScreen(
             hint = "BTCUSDT, ETHUSDT, فولاد"
             textSize = 15f
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
+            TradeMasterTheme.styleInput(activity, this)
             container.addView(this)
         }
 
@@ -274,16 +279,18 @@ class AutomatedTradingControlScreen(
         }
         val saved = if (settings.settingsSaved) "محدودیت‌های ریسک ذخیره شده‌اند." else "محدودیت‌های ریسک هنوز ذخیره نشده‌اند."
         addText("$status\n$saved\nاجرای سفارش واقعی: غیرفعال", 14f, true,
-            if (settings.emergencyStop) Color.rgb(170, 45, 35) else Color.rgb(30, 110, 75))
+            if (settings.emergencyStop) Color.rgb(235, 105, 96) else Color.rgb(65, 190, 145))
     }
 
     private fun addWarning(message: String) {
         container.addView(TextView(activity).apply {
             text = message
             textSize = 13f
-            setTextColor(Color.rgb(130, 75, 10))
+            setTextColor(TradeMasterTheme.warningText(activity))
             setPadding(dp(12), dp(12), dp(12), dp(12))
-            setBackgroundColor(Color.rgb(255, 242, 215))
+            background = TradeMasterTheme.card(activity).apply {
+                setColor(TradeMasterTheme.warningSurface(activity))
+            }
         }, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
