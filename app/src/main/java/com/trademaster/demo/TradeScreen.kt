@@ -362,6 +362,7 @@ class TradeScreen(
             setSingleLine(true)
             setText(symbolFilter)
             textSize = 15f
+            TradeMasterTheme.styleInput(activity, this)
         }
         layout.addView(
             symbolInput,
@@ -377,16 +378,19 @@ class TradeScreen(
         val all = android.widget.RadioButton(activity).apply {
             id = View.generateViewId()
             text = "همه معاملات"
+            setTextColor(TradeMasterTheme.text(activity))
             isChecked = statusFilter == null
         }
         val open = android.widget.RadioButton(activity).apply {
             id = View.generateViewId()
             text = "فقط معاملات باز"
+            setTextColor(TradeMasterTheme.text(activity))
             isChecked = statusFilter == TradeStatus.OPEN
         }
         val closed = android.widget.RadioButton(activity).apply {
             id = View.generateViewId()
             text = "فقط معاملات بسته‌شده"
+            setTextColor(TradeMasterTheme.text(activity))
             isChecked = statusFilter == TradeStatus.CLOSED
         }
         statusGroup.addView(all)
@@ -425,6 +429,7 @@ class TradeScreen(
             setSingleLine(true)
             isLongClickable = true
             setTextIsSelectable(false)
+            TradeMasterTheme.styleInput(activity, this)
         }
 
         layout.addView(
@@ -446,12 +451,14 @@ class TradeScreen(
 
         val buy = android.widget.RadioButton(activity).apply {
             text = "خرید"
+            setTextColor(TradeMasterTheme.text(activity))
             id = View.generateViewId()
             isChecked = true
         }
 
         val sell = android.widget.RadioButton(activity).apply {
             text = "فروش"
+            setTextColor(TradeMasterTheme.text(activity))
             id = View.generateViewId()
         }
 
