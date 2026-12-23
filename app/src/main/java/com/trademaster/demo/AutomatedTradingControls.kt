@@ -102,6 +102,10 @@ object AutomatedTradingSafetyStore {
             .putInt("max_positions", maxPositions)
             .putInt("max_daily_trades", maxDailyTrades)
             .putString("allowed_symbols", symbols)
+            // Any risk-setting change invalidates prior simulation permission.
+            // Require an explicit re-arming step after reviewing the new limits.
+            .putBoolean("simulation_armed", false)
+            .putBoolean("emergency_stop", true)
             .putBoolean("settings_saved", true)
             .commit()
     }
