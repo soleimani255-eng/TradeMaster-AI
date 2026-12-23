@@ -548,6 +548,7 @@ class TradeScreen(
                 InputType.TYPE_CLASS_NUMBER or
                 InputType.TYPE_NUMBER_FLAG_DECIMAL
             setSingleLine(true)
+            TradeMasterTheme.styleInput(activity, this)
         }
 
         parent.addView(
