@@ -35,6 +35,7 @@ on:
       - fix/bottom-navigation-and-back-behavior
       - fix/iran-stock-history-freshness
       - ui/internal-screen-premium-redesign
+      - ui/home-dashboard-guidance-cleanup
 
 concurrency:
   group: trademaster-apk-${{ github.ref }}
