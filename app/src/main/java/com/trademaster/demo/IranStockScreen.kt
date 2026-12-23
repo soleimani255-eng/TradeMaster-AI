@@ -196,6 +196,7 @@ class IranStockScreen(
                                             append("\n\nAI حق ارتقای سیگنال الگوریتمی ضعیف یا اجرای سفارش را ندارد. امتیازها احتمال سود نیستند.")
                                         }
                                         addTextTo(resultArea, details, 13f, color = Color.rgb(35, 75, 120))
+                                        ReportCopy.addCopyButton(activity, resultArea ?: return@analyze, { details }, "کپی گزارش بازبینی هوش مصنوعی")
                                     }
                                 }
                             }
