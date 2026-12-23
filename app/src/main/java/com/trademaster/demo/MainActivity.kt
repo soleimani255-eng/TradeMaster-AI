@@ -300,6 +300,7 @@ class MainActivity : Activity() {
 
         // Explicit navigation to the dashboard starts a fresh back stack.
         screenBackStack.clear()
+        currentScreenTitle = null
         setupScreen("داشبورد")
 
         addCard(
