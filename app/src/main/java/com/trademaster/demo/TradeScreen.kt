@@ -295,11 +295,11 @@ class TradeScreen(
 
         val legacyCount = closedTrades.count { it.closedAtMillis <= 0L }
         val note = if (legacyCount > 0) {
-            "\\n$legacyCount معامله قدیمی به دلیل نداشتن زمان خروج در گزارش ماهانه لحاظ نشده است."
+            "\n$legacyCount معامله قدیمی به دلیل نداشتن زمان خروج در گزارش ماهانه لحاظ نشده است."
         } else {
             ""
         }
-        addCard("عملکرد ماهانه (۶ ماه اخیر)", lines.joinToString("\\n") + note)
+        addCard("عملکرد ماهانه (۶ ماه اخیر)", lines.joinToString("\n") + note)
     }
 
     private fun copyTradesCsv(trades: List<Trade>) {
