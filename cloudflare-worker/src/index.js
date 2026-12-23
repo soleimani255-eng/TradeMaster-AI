@@ -153,6 +153,43 @@ function rateLimited(request, env) {
   return current.count > limit;
 }
 
+function buildIranStockInvalidation(direction, indicators) {
+  const keys = ["last_price", "sma20", "sma50", "macd", "macd_signal", "momentum_5d_percent", "volume_ratio_20d"];
+  if (!indicators || !keys.every(key => typeof indicators[key] === "number" && Number.isFinite(indicators[key]))) {
+    return null;
+  }
+  const i = indicators;
+  const aboveBoth = i.last_price > i.sma20 && i.last_price > i.sma50;
+  const belowBoth = i.last_price < i.sma20 && i.last_price < i.sma50;
+  const macdBullish = i.macd > i.macd_signal;
+  const macdBearish = i.macd < i.macd_signal;
+  const momentumBullish = i.momentum_5d_percent > 0;
+  const momentumBearish = i.momentum_5d_percent < 0;
+  const volumeConfirmed = i.volume_ratio_20d >= 1;
+
+  if (direction === "neutral") {
+    const conditions = [];
+    if (!(aboveBoth && macdBullish && momentumBullish && volumeConfirmed)) {
+      conditions.push("خروج از وضعیت خنثی به سمت صعود: قیمت بالاتر از SMA20 و SMA50 تثبیت شود، MACD بالاتر از خط سیگنال قرار گیرد، مومنتوم ۵روزه مثبت باشد و نسبت حجم به میانگین ۲۰روزه حداقل ۱ شود.");
+    }
+    if (!(belowBoth && macdBearish && momentumBearish && volumeConfirmed)) {
+      conditions.push("خروج از وضعیت خنثی به سمت نزول: قیمت پایین‌تر از SMA20 و SMA50 تثبیت شود، MACD پایین‌تر از خط سیگنال بماند، مومنتوم ۵روزه منفی باشد و نسبت حجم به میانگین ۲۰روزه حداقل ۱ شود.");
+    }
+    return conditions;
+  }
+  if (direction === "bullish") {
+    return aboveBoth || (macdBullish && momentumBullish)
+      ? ["سناریوی صعودی با بسته‌شدن قیمت پایین‌تر از SMA20، همراه با قرارگرفتن MACD زیر خط سیگنال و منفی‌شدن مومنتوم ۵روزه، بی‌اعتبار می‌شود."]
+      : ["برای تأیید سناریوی صعودی، هم‌جهتی قیمت، MACD و مومنتوم باید حفظ شود؛ داده فعلی برای تعیین شرط دقیق‌تر کافی نیست."];
+  }
+  if (direction === "bearish") {
+    return belowBoth || (macdBearish && momentumBearish)
+      ? ["سناریوی نزولی با بسته‌شدن قیمت بالاتر از SMA20، همراه با قرارگرفتن MACD بالای خط سیگنال و مثبت‌شدن مومنتوم ۵روزه، بی‌اعتبار می‌شود."]
+      : ["برای تأیید سناریوی نزولی، هم‌جهتی قیمت، MACD و مومنتوم باید حفظ شود؛ داده فعلی برای تعیین شرط دقیق‌تر کافی نیست."];
+  }
+  return [];
+}
+
 async function handleAnalyze(request, env) {
   if (rateLimited(request, env)) {
     return json({ error: "تعداد درخواست‌ها زیاد است؛ کمی بعد دوباره تلاش کنید." }, 429);
@@ -221,6 +258,12 @@ async function handleAnalyze(request, env) {
     }
     if (snapshot.base_signal === "BUY" && analysis.direction !== "bullish") analysis.priority = "low";
     if (snapshot.base_signal === "SELL" && analysis.direction !== "bearish") analysis.priority = "low";
+
+    // For Iranian stocks, derive invalidation/neutral-resolution conditions deterministically from the exact supplied indicators.
+    if (snapshot.market_type === "iran_stock") {
+      const groundedConditions = buildIranStockInvalidation(analysis.direction, snapshot.indicators);
+      if (groundedConditions !== null) analysis.invalidation_conditions = groundedConditions;
+    }
 
     return json({
       symbol: snapshot.symbol,
