@@ -12,6 +12,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.drawable.GradientDrawable
 import android.text.InputType
 import android.text.SpannableStringBuilder
 import android.text.Spanned
@@ -42,6 +43,8 @@ class MainActivity : Activity() {
     private val historyKey = "signals"
     private val aiPrefsName = "trademaster_ai_settings"
     private val aiGatewayUrlKey = "gateway_url"
+    private val uiPrefsName = "trademaster_ui_settings"
+    private val uiThemeKey = "theme_mode"
 
     private lateinit var content: LinearLayout
 
@@ -131,6 +134,30 @@ class MainActivity : Activity() {
         return (this * resources.displayMetrics.density).toInt()
     }
 
+    private fun isDarkTheme(): Boolean =
+        getSharedPreferences(uiPrefsName, MODE_PRIVATE).getString(uiThemeKey, "dark") != "light"
+
+    private fun screenBackgroundColor(): Int =
+        if (isDarkTheme()) Color.rgb(12, 19, 32) else Color.rgb(244, 247, 251)
+
+    private fun surfaceColor(): Int =
+        if (isDarkTheme()) Color.rgb(25, 36, 54) else Color.WHITE
+
+    private fun primaryTextColor(): Int =
+        if (isDarkTheme()) Color.rgb(239, 245, 252) else Color.rgb(20, 42, 75)
+
+    private fun secondaryTextColor(): Int =
+        if (isDarkTheme()) Color.rgb(174, 190, 208) else Color.rgb(95, 105, 118)
+
+    private fun accentColor(): Int = Color.rgb(38, 190, 176)
+
+    private fun roundedSurface(fill: Int, stroke: Int = Color.TRANSPARENT): GradientDrawable =
+        GradientDrawable().apply {
+            setColor(fill)
+            cornerRadius = 18.dp().toFloat()
+            if (stroke != Color.TRANSPARENT) setStroke(1.dp(), stroke)
+        }
+
     private fun setupScreen(title: String) {
         val oldTitle = currentScreenTitle
         if (oldTitle != null && oldTitle != title) {
@@ -150,7 +177,7 @@ class MainActivity : Activity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.rgb(245, 247, 250))
+            setBackgroundColor(screenBackgroundColor())
         }
 
         root.setOnApplyWindowInsetsListener { view, insets ->
@@ -175,8 +202,12 @@ class MainActivity : Activity() {
             textSize = 19f
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
-            setPadding(12.dp(), 18.dp(), 12.dp(), 18.dp())
-            setBackgroundColor(Color.rgb(20, 42, 75))
+            textSize = 18f
+            setPadding(16.dp(), 20.dp(), 16.dp(), 20.dp())
+            background = GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(Color.rgb(12, 27, 49), Color.rgb(24, 67, 91))
+            ).apply { cornerRadius = 0f }
         }
 
         root.addView(
@@ -210,8 +241,9 @@ class MainActivity : Activity() {
 
         val navigation = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setBackgroundColor(Color.rgb(20, 42, 75))
+            setBackgroundColor(if (isDarkTheme()) Color.rgb(18, 29, 46) else Color.WHITE)
             gravity = Gravity.CENTER
+            elevation = 8.dp().toFloat()
         }
 
         addNavButton(navigation, "خانه") { showHome() }
@@ -238,11 +270,22 @@ class MainActivity : Activity() {
         action: () -> Unit
     ) {
 
+        val navIcon = when (title) {
+            "خانه" -> "⌂"
+            "سیگنال" -> "↗"
+            "تاریخچه" -> "◷"
+            "ریسک" -> "◇"
+            "معاملات" -> "▤"
+            else -> "•"
+        }
         val button = Button(this).apply {
-            text = title
+            text = navIcon + "\n" + title
             textSize = 10f
-            setTextColor(Color.WHITE)
+            isAllCaps = false
+            setTextColor(if (isDarkTheme()) Color.rgb(120, 224, 211) else Color.rgb(28, 91, 112))
             setBackgroundColor(Color.TRANSPARENT)
+            minHeight = 54.dp()
+            setPadding(2.dp(), 4.dp(), 2.dp(), 4.dp())
             setOnClickListener { action() }
         }
 
@@ -348,8 +391,9 @@ class MainActivity : Activity() {
             "هوش مصنوعی و اعلان‌ها"
         ) { showCategoryMenu(
             "تنظیمات و پایش",
-            "تنظیم سرویس هوش مصنوعی و پایش بازار.",
+            "تنظیم ظاهر برنامه، سرویس هوش مصنوعی و پایش بازار.",
             listOf(
+                "ظاهر برنامه و تم روشن/تیره" to { showAppearanceSettings() },
                 "تنظیمات هوش مصنوعی" to { showAiSettings() },
                 "پایش پس‌زمینه و اعلان‌ها" to { showBackgroundMonitoring() }
             )
@@ -372,28 +416,34 @@ class MainActivity : Activity() {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(12.dp(), 12.dp(), 12.dp(), 12.dp())
-            setBackgroundColor(Color.WHITE)
-            elevation = 2.dp().toFloat()
+            setPadding(14.dp(), 14.dp(), 14.dp(), 14.dp())
+            background = roundedSurface(
+                surfaceColor(),
+                if (isDarkTheme()) Color.rgb(54, 75, 96) else Color.rgb(225, 233, 241)
+            )
+            elevation = 3.dp().toFloat()
             isClickable = true
             isFocusable = true
+            contentDescription = title + ". " + subtitle
             setOnClickListener { action() }
         }
 
         val iconView = TextView(this).apply {
             text = icon
-            textSize = 25f
-            setPadding(0, 0, 0, 5.dp())
+            textSize = 29f
+            setTextColor(accentColor())
+            setPadding(0, 0, 0, 7.dp())
         }
         val titleView = TextView(this).apply {
             text = title
-            textSize = 15f
-            setTextColor(Color.rgb(20, 42, 75))
+            textSize = 15.5f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(primaryTextColor())
         }
         val subtitleView = TextView(this).apply {
             text = subtitle
-            textSize = 11f
-            setTextColor(Color.rgb(95, 105, 118))
+            textSize = 11.5f
+            setTextColor(secondaryTextColor())
             setPadding(0, 4.dp(), 0, 0)
         }
 
@@ -401,7 +451,7 @@ class MainActivity : Activity() {
         card.addView(titleView)
         card.addView(subtitleView)
 
-        val params = LinearLayout.LayoutParams(0, 116.dp(), 1f).apply {
+        val params = LinearLayout.LayoutParams(0, 128.dp(), 1f).apply {
             setMargins(4.dp(), 5.dp(), 4.dp(), 5.dp())
         }
         parent.addView(card, params)
@@ -422,6 +472,34 @@ class MainActivity : Activity() {
     fun showIranStockMarket() {
         setupScreen("بورس ایران")
         IranStockScreen(this, content) { showHome() }.show()
+    }
+
+    private fun showAppearanceSettings() {
+        setupScreen("ظاهر برنامه")
+        val current = getSharedPreferences(uiPrefsName, MODE_PRIVATE)
+            .getString(uiThemeKey, "dark") ?: "dark"
+        addCard(
+            "شخصی‌سازی ظاهر TradeMaster AI",
+            "تم دلخواه را انتخاب کنید. انتخاب شما ذخیره می‌شود و در همه بخش‌هایی که به پوسته عمومی برنامه متصل شده‌اند اعمال خواهد شد."
+        )
+        addCard(
+            "وضعیت فعلی",
+            if (current == "light") "تم روشن فعال است." else "تم تیره فعال است."
+        )
+        addActionButton("☀️  فعال‌سازی تم روشن") {
+            getSharedPreferences(uiPrefsName, MODE_PRIVATE).edit()
+                .putString(uiThemeKey, "light").apply()
+            recreate()
+        }
+        addActionButton("🌙  فعال‌سازی تم تیره") {
+            getSharedPreferences(uiPrefsName, MODE_PRIVATE).edit()
+                .putString(uiThemeKey, "dark").apply()
+            recreate()
+        }
+        addWarning(
+            "در این مرحله، پوسته داشبورد، نوار بالایی و پایینی، کارت‌ها و دکمه‌های عمومی هماهنگ شده‌اند. بازطراحی جزئیات صفحات تخصصی در مراحل بعدی انجام می‌شود."
+        )
+        addActionButton("بازگشت به صفحه اصلی") { showHome() }
     }
 
     private fun showAiSettings() {
@@ -1133,20 +1211,25 @@ class MainActivity : Activity() {
 
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(14.dp(), 12.dp(), 14.dp(), 12.dp())
-            setBackgroundColor(Color.WHITE)
+            setPadding(16.dp(), 15.dp(), 16.dp(), 15.dp())
+            background = roundedSurface(
+                surfaceColor(),
+                if (isDarkTheme()) Color.rgb(48, 67, 88) else Color.rgb(228, 235, 243)
+            )
+            elevation = 2.dp().toFloat()
         }
 
         val titleView = TextView(this).apply {
             text = title
             textSize = 16f
-            setTextColor(Color.rgb(20, 42, 75))
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(primaryTextColor())
         }
 
         val messageView = TextView(this).apply {
             text = message
             textSize = 14f
-            setTextColor(Color.DKGRAY)
+            setTextColor(secondaryTextColor())
             setPadding(0, 8.dp(), 0, 0)
         }
 
@@ -1175,9 +1258,11 @@ class MainActivity : Activity() {
         val warning = TextView(this).apply {
             text = message
             textSize = 13f
-            setTextColor(Color.rgb(130, 75, 10))
-            setPadding(12.dp(), 14.dp(), 12.dp(), 14.dp())
-            setBackgroundColor(Color.rgb(255, 242, 215))
+            setTextColor(if (isDarkTheme()) Color.rgb(255, 218, 150) else Color.rgb(130, 75, 10))
+            setPadding(14.dp(), 14.dp(), 14.dp(), 14.dp())
+            background = roundedSurface(
+                if (isDarkTheme()) Color.rgb(67, 49, 29) else Color.rgb(255, 242, 215)
+            )
         }
 
         val params = LinearLayout.LayoutParams(
@@ -1197,6 +1282,14 @@ class MainActivity : Activity() {
 
         val button = Button(this).apply {
             this.text = text
+            isAllCaps = false
+            textSize = 14f
+            setTextColor(Color.WHITE)
+            backgroundTintList = android.content.res.ColorStateList.valueOf(
+                if (isDarkTheme()) Color.rgb(26, 132, 135) else Color.rgb(25, 91, 116)
+            )
+            minHeight = 50.dp()
+            setPadding(14.dp(), 10.dp(), 14.dp(), 10.dp())
             setOnClickListener { action() }
         }
 
