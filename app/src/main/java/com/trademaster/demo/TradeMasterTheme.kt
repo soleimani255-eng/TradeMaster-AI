@@ -25,6 +25,18 @@ object TradeMasterTheme {
 
     fun accent(context: Context): Int = Color.rgb(38, 190, 176)
 
+    fun success(context: Context): Int =
+        if (dark(context)) Color.rgb(105, 220, 160) else Color.rgb(0, 128, 64)
+
+    fun danger(context: Context): Int =
+        if (dark(context)) Color.rgb(255, 125, 125) else Color.rgb(190, 35, 45)
+
+    fun caution(context: Context): Int =
+        if (dark(context)) Color.rgb(255, 211, 125) else Color.rgb(170, 115, 0)
+
+    fun muted(context: Context): Int =
+        if (dark(context)) Color.rgb(174, 190, 208) else Color.rgb(110, 110, 110)
+
     fun warningSurface(context: Context): Int =
         if (dark(context)) Color.rgb(67, 52, 31) else Color.rgb(255, 242, 215)
 
