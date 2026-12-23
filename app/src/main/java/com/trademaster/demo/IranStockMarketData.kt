@@ -7,7 +7,11 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.text.ParsePosition
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 
 data class IranStockInstrument(
     val insCode: String,
@@ -41,6 +45,15 @@ data class IranStockCandle(
 object IranStockMarketData {
     private const val BASE = "https://cdn.tsetmc.com/api"
     private val mainHandler = Handler(Looper.getMainLooper())
+    private const val MAX_HISTORY_AGE_DAYS = 21L
+
+    private fun parseTsetmcDate(value: String): Date? {
+        if (!value.matches(Regex("[0-9]{8}"))) return null
+        val format = SimpleDateFormat("yyyyMMdd", Locale.US).apply { isLenient = false }
+        val position = ParsePosition(0)
+        val parsed = format.parse(value, position) ?: return null
+        return parsed.takeIf { position.index == value.length }
+    }
 
     private fun request(path: String): String {
         var lastError: Exception? = null
@@ -211,7 +224,8 @@ object IranStockMarketData {
                     val low = item.number("priceMin", "minPrice", "lowPrice") ?: minOf(open, close)
                     val volume = item.number("qTotTran5J", "tradeVolume", "volume") ?: 0.0
                     val date = item.string("dEven", "date", "deven")
-                    if (date.isBlank() || listOf(open, high, low, close, volume).any { !it.isFinite() } ||
+                    if (parseTsetmcDate(date) == null) continue
+                    if (listOf(open, high, low, close, volume).any { !it.isFinite() } ||
                         open <= 0.0 || close <= 0.0 || low <= 0.0 ||
                         high < maxOf(open, close) || low > minOf(open, close) || volume < 0.0) continue
                     candles.add(IranStockCandle(date, open, high, low, close, volume))
@@ -219,6 +233,15 @@ object IranStockMarketData {
                 val ordered = candles.distinctBy { it.date }.sortedBy { it.date }.takeLast(limit)
                 if (ordered.size < 55) {
                     throw IllegalStateException("ساختار تاریخچه دریافتی برای تحلیل کافی یا معتبر نیست.")
+                }
+                val latestDate = parseTsetmcDate(ordered.last().date)
+                    ?: throw IllegalStateException("تاریخ آخرین کندل معتبر نیست.")
+                val ageDays = TimeUnit.MILLISECONDS.toDays(Date().time - latestDate.time)
+                if (ageDays < -1L) {
+                    throw IllegalStateException("تاریخچه بورس شامل تاریخ آینده است؛ داده برای تحلیل پذیرفته نشد.")
+                }
+                if (ageDays > MAX_HISTORY_AGE_DAYS) {
+                    throw IllegalStateException("آخرین داده تاریخچه بورس قدیمی است؛ تاریخچه تازه‌تری دریافت کنید.")
                 }
                 mainHandler.post { callback(ordered, null) }
             } catch (e: Exception) {
