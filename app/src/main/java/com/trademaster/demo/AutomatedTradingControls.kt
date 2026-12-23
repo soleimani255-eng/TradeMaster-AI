@@ -190,9 +190,9 @@ class AutomatedTradingControlScreen(
         )
         addStatus(settings)
 
-        val dailyLoss = numberInput("حداکثر زیان روزانه (درصد؛ ۰٫۱ تا ۵)", settings.dailyLossLimitPercent.toString())
-        val risk = numberInput("ریسک هر معامله (درصد؛ ۰٫۱ تا ۱)", settings.riskPerTradePercent.toString())
-        val capital = numberInput("حداکثر سرمایه درگیر (درصد)", settings.maxCapitalUsagePercent.toString())
+        val dailyLoss = numberInput("حداکثر زیان روزانه (٪؛ ۰٫۱ تا ۵)", settings.dailyLossLimitPercent.toString())
+        val risk = numberInput("ریسک هر معامله (٪؛ ۰٫۱ تا ۱)", settings.riskPerTradePercent.toString())
+        val capital = numberInput("حداکثر سرمایه درگیر (٪)", settings.maxCapitalUsagePercent.toString())
         val positions = numberInput("حداکثر معاملات هم‌زمان (۱ تا ۱۰)", settings.maxConcurrentPositions.toString(), false)
         val dailyTrades = numberInput("حداکثر معاملات در روز (۱ تا ۳۰)", settings.maxDailyTrades.toString(), false)
         addText("نمادهای مجاز (با ویرگول جدا شوند)")
