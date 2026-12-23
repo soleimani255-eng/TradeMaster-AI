@@ -2,6 +2,8 @@
 package com.trademaster.demo
 
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.app.AlertDialog
 import android.graphics.Color
 import android.text.InputType
@@ -102,6 +104,9 @@ class TradeScreen(
             })
         }
         addCard("فیلتر فعال", filterDescription)
+        addButton("کپی خروجی همه معاملات به‌صورت CSV") {
+            copyTradesCsv(trades)
+        }
 
         addTitle("معاملات باز")
 
@@ -256,6 +261,48 @@ class TradeScreen(
         addCard("عملکرد ۷ روز اخیر", lines.joinToString("\n"))
     }
 
+
+    private fun copyTradesCsv(trades: List<Trade>) {
+        if (trades.isEmpty()) {
+            Toast.makeText(activity, "معامله‌ای برای خروجی گرفتن وجود ندارد.", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        fun csv(value: String): String = "\"" + value.replace("\"", "\"\"") + "\""
+        val header = listOf(
+            "id", "symbol", "side", "status", "entry_price", "stop_loss",
+            "take_profit", "quantity", "exit_price", "gross_pnl", "fees",
+            "net_pnl", "opened_at", "closed_at"
+        ).joinToString(",")
+
+        val rows = trades.sortedBy { it.id }.map { trade ->
+            listOf(
+                trade.id.toString(),
+                csv(trade.symbol),
+                trade.type.name,
+                trade.status.name,
+                trade.entryPrice.toString(),
+                trade.stopLoss.toString(),
+                trade.takeProfit.toString(),
+                trade.quantity.toString(),
+                trade.exitPrice.toString(),
+                trade.profitLoss.toString(),
+                trade.fees.toString(),
+                trade.netProfitLoss.toString(),
+                csv(trade.date),
+                if (trade.closedAtMillis > 0L) trade.closedAtMillis.toString() else ""
+            ).joinToString(",")
+        }
+
+        val csvText = (listOf(header) + rows).joinToString("\n")
+        val clipboard = activity.getSystemService(Activity.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("TradeMaster AI CSV", csvText))
+        Toast.makeText(
+            activity,
+            "خروجی CSV کپی شد؛ آن را در Excel یا صفحه‌گسترده جای‌گذاری کن.",
+            Toast.LENGTH_LONG
+        ).show()
+    }
 
     private fun matchesTradeFilter(trade: Trade): Boolean {
         val symbolMatches = symbolFilter.isBlank() ||
