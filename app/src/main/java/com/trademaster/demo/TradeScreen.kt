@@ -53,7 +53,7 @@ class TradeScreen(
         }
 
         val totalProfitLoss = closedTrades.sumOf {
-            it.profitLoss
+            it.netProfitLoss
         }
         val openPlannedRisk = openTrades.sumOf {
             abs(it.entryPrice - it.stopLoss) * it.quantity
@@ -67,7 +67,7 @@ class TradeScreen(
             "کل معاملات: ${trades.size}\n" +
                 "معاملات باز: ${openTrades.size}\n" +
                 "معاملات بسته‌شده: ${closedTrades.size}\n" +
-                "سود و زیان قطعی: ${formatMoney(totalProfitLoss)}\n" +
+                "سود و زیان خالص ثبت‌شده: ${formatMoney(totalProfitLoss)}\n" +
                 "ارزش اسمی معاملات باز: ${formatMoney(openExposure)}\n" +
                 "ریسک برنامه‌ریزی‌شده معاملات باز: ${formatMoney(openPlannedRisk)}"
         )
@@ -124,11 +124,11 @@ class TradeScreen(
         if (closedTrades.isEmpty()) return
 
         val winningTrades = closedTrades.filter {
-            it.profitLoss > 0.0
+            it.netProfitLoss > 0.0
         }
 
         val losingTrades = closedTrades.filter {
-            it.profitLoss < 0.0
+            it.netProfitLoss < 0.0
         }
 
         val breakEvenTrades = closedTrades.size -
@@ -138,10 +138,10 @@ class TradeScreen(
             closedTrades.size
 
         val averageProfitLoss = closedTrades.sumOf {
-            it.profitLoss
+            it.netProfitLoss
         } / closedTrades.size
-        val grossProfit = winningTrades.sumOf { it.profitLoss }
-        val grossLoss = -losingTrades.sumOf { it.profitLoss }
+        val grossProfit = winningTrades.sumOf { it.netProfitLoss }
+        val grossLoss = -losingTrades.sumOf { it.netProfitLoss }
         val profitFactor = when {
             grossLoss > 0.0 -> String.format(Locale.US, "%.2f", grossProfit / grossLoss)
             grossProfit > 0.0 -> "∞"
@@ -155,12 +155,13 @@ class TradeScreen(
         }
 
         val bestTrade = closedTrades.maxOf {
-            it.profitLoss
+            it.netProfitLoss
         }
 
         val worstTrade = closedTrades.minOf {
-            it.profitLoss
+            it.netProfitLoss
         }
+        val totalFees = closedTrades.sumOf { it.fees }
 
         val message =
             "معاملات سودده: ${winningTrades.size}\n" +
@@ -182,12 +183,12 @@ class TradeScreen(
         if (closedTrades.isEmpty()) return
         addTitle("عملکرد به تفکیک نماد")
         closedTrades.groupBy { it.symbol }
-            .mapValues { (_, items) -> items.sumOf { it.profitLoss } to items }
+            .mapValues { (_, items) -> items.sumOf { it.netProfitLoss } to items }
             .toList()
             .sortedByDescending { it.second.first }
             .forEach { (symbol, result) ->
                 val (netPnl, items) = result
-                val wins = items.count { it.profitLoss > 0.0 }
+                val wins = items.count { it.netProfitLoss > 0.0 }
                 val winRate = wins * 100.0 / items.size
                 val average = netPnl / items.size
                 addCard(
@@ -221,7 +222,7 @@ class TradeScreen(
             val dailyTrades = knownCloseTimes.filter {
                 it.closedAtMillis >= start && it.closedAtMillis < end
             }
-            val pnl = dailyTrades.sumOf { it.profitLoss }
+            val pnl = dailyTrades.sumOf { it.netProfitLoss }
             "${dateFormat.format(Date(start))}: ${formatMoney(pnl)} | ${dailyTrades.size} معامله"
         }
         addCard("عملکرد ۷ روز اخیر", lines.joinToString("\n"))
@@ -401,7 +402,15 @@ class TradeScreen(
 
             if (trade.status == TradeStatus.CLOSED) {
                 append("قیمت خروج: ${formatMoney(trade.exitPrice)}\n")
-                append("سود و زیان: ${formatMoney(trade.profitLoss)}\n")
+                append("سود و زیان قبل از کارمزد: ${formatMoney(trade.profitLoss)}\n")
+                append("کارمزد ثبت‌شده: ${formatMoney(trade.fees)}\n")
+                append("سود و زیان خالص: ${formatMoney(trade.netProfitLoss)}\n")
+                if (trade.closedAtMillis > 0L) {
+                    val closeDate = SimpleDateFormat("yyyy/MM/dd - HH:mm", Locale.getDefault()).format(Date(trade.closedAtMillis))
+                    val holdingHours = ((trade.closedAtMillis - trade.id).coerceAtLeast(0L)) / 3_600_000L
+                    append("زمان خروج: $closeDate\n")
+                    append("مدت نگهداری: $holdingHours ساعت\n")
+                }
             }
 
             append("زمان ثبت: ${trade.date}")
@@ -417,53 +426,43 @@ class TradeScreen(
     }
 
     private fun showCloseDialog(trade: Trade) {
-        val input = EditText(activity).apply {
-            hint = "قیمت خروج"
-            inputType =
-                InputType.TYPE_CLASS_NUMBER or
-                InputType.TYPE_NUMBER_FLAG_DECIMAL
-            setSingleLine(true)
+        val fields = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(8))
         }
+        val exitInput = addInput(fields, "قیمت خروج")
+        val feesInput = addInput(fields, "مجموع کارمزد ورود و خروج")
+        feesInput.setText("0")
 
-        AlertDialog.Builder(activity)
+        val dialog = AlertDialog.Builder(activity)
             .setTitle("بستن معامله ${trade.symbol}")
-            .setMessage("قیمت خروج را وارد کن:")
-            .setView(input)
-            .setPositiveButton("ثبت خروج") { _, _ ->
-                val exit = input.text.toString().toDoubleOrNull()
+            .setMessage("کارمزد را به همان واحد ارزش معامله وارد کن؛ اگر نمی‌دانی صفر بگذار.")
+            .setView(fields)
+            .setPositiveButton("ثبت خروج", null)
+            .setNegativeButton("انصراف", null)
+            .create()
 
-                if (
-                    exit == null ||
-                    !exit.isFinite() ||
-                    exit <= 0.0
-                ) {
-                    Toast.makeText(
-                        activity,
-                        "قیمت خروج معتبر نیست.",
-                        Toast.LENGTH_LONG
-                    ).show()
-                    return@setPositiveButton
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val exit = exitInput.text.toString().toDoubleOrNull()
+                val fees = feesInput.text.toString().toDoubleOrNull()
+                if (exit == null || !exit.isFinite() || exit <= 0.0 ||
+                    fees == null || !fees.isFinite() || fees < 0.0) {
+                    Toast.makeText(activity, "قیمت خروج یا کارمزد معتبر نیست.", Toast.LENGTH_LONG).show()
+                    return@setOnClickListener
                 }
-
-                val success = TradeManager.closeTrade(
-                    prefs,
-                    trade.id,
-                    exit
-                )
-
+                val success = TradeManager.closeTrade(prefs, trade.id, exit, fees)
                 if (success) {
+                    dialog.dismiss()
                     show()
-                    Toast.makeText(
-                        activity,
-                        "معامله بسته شد.",
-                        Toast.LENGTH_SHORT
-                    ).show()
+                    Toast.makeText(activity, "معامله بسته شد.", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(activity, "ثبت خروج انجام نشد.", Toast.LENGTH_LONG).show()
                 }
             }
-            .setNegativeButton("انصراف", null)
-            .show()
+        }
+        dialog.show()
     }
-
     private fun addTitle(text: String) {
         val view = TextView(activity).apply {
             this.text = text
