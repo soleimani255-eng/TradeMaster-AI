@@ -259,6 +259,7 @@ class IranPortfolioScreen(
         val summary = IranPortfolioManager.summary(context)
         addText("خلاصه پرتفوی", 19f, true)
         addText("وجه نقد: ${IranStockMarketData.formatRial(summary.cash)} ریال\nارزش روز دارایی‌ها: ${IranStockMarketData.formatRial(summary.holdingsValue)} ریال\nارزش کل پرتفوی: ${IranStockMarketData.formatRial(summary.totalAssets)} ریال\nسود/زیان تحقق‌یافته: ${IranStockMarketData.formatRial(summary.realizedPnl)} ریال\nسود/زیان تحقق‌نیافته: ${IranStockMarketData.formatRial(summary.unrealizedPnl)} ریال")
+        ReportCopy.addCopyButton(context, root, { "خلاصه پرتفوی\\n" + "وجه نقد: ${IranStockMarketData.formatRial(summary.cash)} ریال\\nارزش روز دارایی‌ها: ${IranStockMarketData.formatRial(summary.holdingsValue)} ریال\\nارزش کل پرتفوی: ${IranStockMarketData.formatRial(summary.totalAssets)} ریال\\nسود/زیان تحقق‌یافته: ${IranStockMarketData.formatRial(summary.realizedPnl)} ریال\\nسود/زیان تحقق‌نیافته: ${IranStockMarketData.formatRial(summary.unrealizedPnl)} ریال" })
         addText("دارایی‌ها", 18f, true)
         val imported = (context as? android.app.Activity)?.let { MofidPortfolioImport.savedPositions(it) }.orEmpty()
         if (imported.isNotEmpty()) {
