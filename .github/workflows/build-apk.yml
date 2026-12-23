@@ -34,6 +34,7 @@ on:
       - fix/automated-trading-percent-labels
       - fix/bottom-navigation-and-back-behavior
       - fix/iran-stock-history-freshness
+      - ui/internal-screen-premium-redesign
 
 concurrency:
   group: trademaster-apk-${{ github.ref }}
