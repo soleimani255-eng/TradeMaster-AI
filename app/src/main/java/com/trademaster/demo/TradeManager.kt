@@ -27,7 +27,8 @@ data class Trade(
     val status: TradeStatus,
     val exitPrice: Double,
     val profitLoss: Double,
-    val date: String
+    val date: String,
+    val closedAtMillis: Long = 0L
 )
 
 object TradeManager {
@@ -67,7 +68,8 @@ object TradeManager {
                         status = TradeStatus.valueOf(item.getString("status")),
                         exitPrice = item.optDouble("exit", 0.0),
                         profitLoss = item.optDouble("pnl", 0.0),
-                        date = item.optString("date", "")
+                        date = item.optString("date", ""),
+                        closedAtMillis = item.optLong("closedAtMillis", 0L)
                     )
                 )
             } catch (_: Exception) {
@@ -116,7 +118,8 @@ object TradeManager {
             status = TradeStatus.OPEN,
             exitPrice = 0.0,
             profitLoss = 0.0,
-            date = now()
+            date = now(),
+            closedAtMillis = 0L
         )
 
         trades.add(trade)
@@ -151,7 +154,8 @@ object TradeManager {
         trades[index] = trade.copy(
             status = TradeStatus.CLOSED,
             exitPrice = exitPrice,
-            profitLoss = pnl
+            profitLoss = pnl,
+            closedAtMillis = System.currentTimeMillis()
         )
 
         save(prefs, trades)
@@ -201,6 +205,7 @@ object TradeManager {
                     put("exit", trade.exitPrice)
                     put("pnl", trade.profitLoss)
                     put("date", trade.date)
+                    put("closedAtMillis", trade.closedAtMillis)
                 }
             )
         }
