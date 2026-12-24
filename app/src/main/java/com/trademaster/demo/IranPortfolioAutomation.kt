@@ -110,12 +110,17 @@ object IranPortfolioAutomationStore {
             .putBoolean("emergency_stop", true)
             .putBoolean("settings_saved", true)
             .commit()
-        return if (saved) null else "ذخیره تنظیمات انجام نشد."
+        return if (saved) {
+            IranStockPaperAutopilot.disablePaper(activity)
+            null
+        } else "ذخیره تنظیمات انجام نشد."
     }
 
-    fun stop(activity: Activity): Boolean =
-        activity.getSharedPreferences(PREFS, Activity.MODE_PRIVATE)
+    fun stop(activity: Activity): Boolean {
+        IranStockPaperAutopilot.disablePaper(activity)
+        return activity.getSharedPreferences(PREFS, Activity.MODE_PRIVATE)
             .edit().putBoolean("emergency_stop", true).commit()
+    }
 }
 
 class IranPortfolioAutomationScreen(
@@ -195,6 +200,50 @@ class IranPortfolioAutomationScreen(
         )
         addButton("مشاهده و تکمیل پرتفوی") { onOpenPortfolio() }
         addButton("مدیریت اتصال کارگزاری") { onOpenBroker() }
+
+        addText("موتور پایش و معاملات آزمایشی بورس ایران", 17f, true)
+        addText(
+            if (IranStockPaperAutopilot.paperSummary(activity).contains("هنوز ساخته نشده")) {
+                "حساب آزمایشی هنوز ساخته نشده است. برای شروع، باید در دفتر پرتفوی سرمایه ثبت شده باشد."
+            } else {
+                IranStockPaperAutopilot.paperSummary(activity)
+            },
+            13f
+        )
+        addButton("فعال‌سازی حساب معاملات آزمایشی") {
+            AlertDialog.Builder(activity)
+                .setTitle("فعال‌سازی شبیه‌سازی")
+                .setMessage(
+                    "از این پس برنامه می‌تواند بر اساس نمادهای مجاز و محدودیت‌های ذخیره‌شده، معاملات فرضی را در یک دفتر جداگانه ثبت کند. هیچ سفارشی به کارگزاری ارسال نمی‌شود و دفتر واقعی پرتفوی تغییر نمی‌کند."
+                )
+                .setNegativeButton("انصراف", null)
+                .setPositiveButton("فعال‌سازی") { _, _ ->
+                    if (IranStockPaperAutopilot.enablePaper(activity)) {
+                        toast("حساب آزمایشی فعال شد.")
+                        show()
+                    } else {
+                        toast("ابتدا تنظیمات را ذخیره و در دفتر پرتفوی موجودی مثبت ثبت کنید.")
+                    }
+                }
+                .show()
+        }
+        addButton("اجرای چرخه پایش و شبیه‌سازی بازار") {
+            toast("در حال دریافت داده‌های بورس و تحلیل نمادهای مجاز...")
+            IranStockPaperAutopilot.runCycle(activity) { result, error ->
+                val message = result?.report ?: (error ?: "خطای نامشخص")
+                AlertDialog.Builder(activity)
+                    .setTitle("گزارش پایش بورس ایران")
+                    .setMessage(message)
+                    .setPositiveButton("باشه") { _, _ -> show() }
+                    .show()
+            }
+        }
+        addButton("توقف معاملات آزمایشی") {
+            IranStockPaperAutopilot.disablePaper(activity)
+            IranPortfolioAutomationStore.stop(activity)
+            toast("موتور معاملات آزمایشی متوقف شد.")
+            show()
+        }
 
         addText("محدودیت‌های مدیریت خودکار", 17f, true)
         val daily = numberField("حداکثر زیان روزانه (٪؛ ۰٫۱ تا ۳)", settings.dailyLossLimitPercent.toString())
