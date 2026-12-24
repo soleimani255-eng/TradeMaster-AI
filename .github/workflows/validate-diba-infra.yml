@@ -25,26 +25,16 @@ jobs:
       - name: Check setup script syntax
         run: bash -n infra/diba-local/setup.sh
 
-      - name: Validate Compose configuration
+      - name: Validate Compose and Caddy configuration
         working-directory: infra/diba-local
-        env:
-          DIBA_DOMAIN: ai.example.invalid
-          ACME_EMAIL: admin@example.invalid
-          DIBA_USER: trademaster
-          DIBA_PASSWORD_HASH: "$2a$14$abcdefghijklmnopqrstuv"
         run: |
-          printf 'DIBA_DOMAIN=%s\nACME_EMAIL=%s\nDIBA_USER=%s\nDIBA_PASSWORD_HASH=%s\n' \
+          export DIBA_DOMAIN=ai.example.invalid
+          export ACME_EMAIL=admin@example.invalid
+          export DIBA_USER=trademaster
+          export DIBA_PASSWORD_HASH="$(docker run --rm caddy:2-alpine caddy hash-password --plaintext 'validation-only-password')"
+          printf "DIBA_DOMAIN=%s\nACME_EMAIL=%s\nDIBA_USER=%s\nDIBA_PASSWORD_HASH='%s'\n" \
             "$DIBA_DOMAIN" "$ACME_EMAIL" "$DIBA_USER" "$DIBA_PASSWORD_HASH" > .env
           docker compose config --quiet
-
-      - name: Validate Caddy configuration
-        working-directory: infra/diba-local
-        env:
-          DIBA_DOMAIN: ai.example.invalid
-          ACME_EMAIL: admin@example.invalid
-          DIBA_USER: trademaster
-          DIBA_PASSWORD_HASH: "$2a$14$abcdefghijklmnopqrstuv"
-        run: |
           docker run --rm \
             -e DIBA_DOMAIN -e ACME_EMAIL -e DIBA_USER -e DIBA_PASSWORD_HASH \
             -v "$PWD/Caddyfile:/etc/caddy/Caddyfile:ro" \
