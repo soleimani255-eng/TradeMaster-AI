@@ -334,9 +334,65 @@ class IranPortfolioScreen(
         button("ثبت فروش سهام") { showTradeDialog(IranPortfolioAction.SELL, IranAssetType.STOCK) }
         button("ثبت خرید صندوق") { showTradeDialog(IranPortfolioAction.BUY, IranAssetType.FUND) }
         button("ثبت فروش صندوق") { showTradeDialog(IranPortfolioAction.SELL, IranAssetType.FUND) }
+        button("به‌روزرسانی خودکار قیمت همه دارایی‌ها") { refreshAllMarketPrices() }
         button("به‌روزرسانی قیمت یک دارایی") { showPriceDialog() }
         button("بازگشت به بورس ایران") { onBack() }
         addText("قیمت‌ها تا زمان به‌روزرسانی دستی، آخرین قیمت ثبت‌شده یا میانگین بهای خرید هستند. سود و زیان این صفحه بر اساس تراکنش‌های واردشده محاسبه می‌شود و هنوز به حساب مفید متصل نیست.", 12f)
+    }
+
+    private fun refreshAllMarketPrices() {
+        val holdings = IranPortfolioManager.holdings(context)
+        if (holdings.isEmpty()) {
+            AlertDialog.Builder(context).setMessage("برای به‌روزرسانی، ابتدا دارایی ثبت کنید.")
+                .setPositiveButton("باشه", null).show()
+            return
+        }
+        val progress = AlertDialog.Builder(context)
+            .setTitle("دریافت قیمت‌های بازار")
+            .setMessage("در حال دریافت قیمت نمادها از TSETMC...")
+            .setCancelable(false)
+            .create()
+        progress.show()
+        refreshPriceAt(holdings, 0, 0, 0, progress)
+    }
+
+    private fun refreshPriceAt(
+        holdings: List<IranPortfolioHolding>,
+        index: Int,
+        updated: Int,
+        failed: Int,
+        progress: AlertDialog
+    ) {
+        if (index >= holdings.size) {
+            progress.dismiss()
+            show()
+            AlertDialog.Builder(context)
+                .setTitle("نتیجه به‌روزرسانی قیمت‌ها")
+                .setMessage("قیمت به‌روز شده: $updated نماد\\nناموفق: $failed نماد\\nمنبع: TSETMC")
+                .setPositiveButton("باشه", null).show()
+            return
+        }
+        val holding = holdings[index]
+        IranStockMarketData.searchSymbols(holding.symbol) { matches, searchError ->
+            val instrument = matches?.firstOrNull {
+                it.symbol.equals(holding.symbol, ignoreCase = true)
+            } ?: matches?.firstOrNull()
+            if (instrument == null) {
+                refreshPriceAt(holdings, index + 1, updated, failed + 1, progress)
+            } else {
+                IranStockMarketData.fetchQuote(instrument.insCode) { quote, quoteError ->
+                    val saved = quote?.let {
+                        IranPortfolioManager.updateLastPrice(context, holding.symbol, holding.assetType, it.lastPrice)
+                    } == true
+                    refreshPriceAt(
+                        holdings, index + 1,
+                        if (saved) updated + 1 else updated,
+                        if (saved) failed else failed + 1,
+                        progress
+                    )
+                }
+            }
+        }
     }
 
     private fun field(hintText: String, numeric: Boolean = true): EditText =
