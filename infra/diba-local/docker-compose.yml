@@ -25,6 +25,7 @@ services:
       - "443:443/udp"
     environment:
       DIBA_DOMAIN: ${DIBA_DOMAIN:?Set DIBA_DOMAIN in .env}
+      ACME_EMAIL: ${ACME_EMAIL:?Set ACME_EMAIL in .env}
       DIBA_USER: ${DIBA_USER:?Set DIBA_USER in .env}
       DIBA_PASSWORD_HASH: ${DIBA_PASSWORD_HASH:?Set DIBA_PASSWORD_HASH in .env}
     volumes:
