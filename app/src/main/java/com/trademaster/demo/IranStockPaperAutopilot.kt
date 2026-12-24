@@ -30,6 +30,7 @@ object IranStockPaperAutopilot {
     private const val LEDGER = "ledger"
     private val main = Handler(Looper.getMainLooper())
     private val cycleRunning = AtomicBoolean(false)
+    private val cancelRequested = AtomicBoolean(false)
 
     fun runCycle(context: Context, callback: (IranPaperCycleResult?, String?) -> Unit) {
         val settings = IranPortfolioAutomationStore.load(context)
@@ -49,6 +50,7 @@ object IranStockPaperAutopilot {
             callback(null, "یک چرخه پایش دیگر در حال اجراست؛ کمی بعد دوباره تلاش کنید.")
             return
         }
+        cancelRequested.set(false)
         Thread({
             try {
                 val pool = Executors.newFixedThreadPool(4)
@@ -61,6 +63,7 @@ object IranStockPaperAutopilot {
                     try { task.get(75, TimeUnit.SECONDS) } catch (_: Exception) { null }
                 }
                 pool.shutdownNow()
+                if (cancelRequested.get()) throw IllegalStateException("چرخه پایش توسط سیستم یا کاربر متوقف شد.")
                 if (analyses.isEmpty()) {
                     throw IllegalStateException("برای هیچ‌یک از نمادها داده تازه و معتبر دریافت نشد.")
                 }
@@ -119,6 +122,10 @@ object IranStockPaperAutopilot {
         } catch (_: Exception) { null }
     }
 
+    fun cancelCurrentCycle() {
+        cancelRequested.set(true)
+    }
+
     private fun isPaperEnabled(context: Context): Boolean =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("enabled", false)
 
@@ -155,6 +162,7 @@ object IranStockPaperAutopilot {
     }
 
     fun disablePaper(context: Context) {
+        cancelCurrentCycle()
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit().putBoolean("enabled", false).commit()
         IranStockPaperScheduler.cancel(context)
