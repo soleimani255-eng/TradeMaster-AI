@@ -1,0 +1,13 @@
+{
+    email {$ACME_EMAIL}
+}
+
+{$DIBA_DOMAIN} {
+    encode zstd gzip
+
+    basic_auth {
+        {$DIBA_USER} {$DIBA_PASSWORD_HASH}
+    }
+
+    reverse_proxy ollama:11434
+}
