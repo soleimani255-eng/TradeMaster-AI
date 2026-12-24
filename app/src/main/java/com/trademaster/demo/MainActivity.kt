@@ -391,6 +391,21 @@ class MainActivity : Activity() {
                     setupScreen("مدیریت پرتفوی بورس ایران")
                     IranPortfolioScreen(this, content) { showIranStockMarket() }.show()
                 },
+                "مدیریت هوشمند و خودکار پرتفوی" to {
+                    setupScreen("مدیریت هوشمند پرتفوی بورس ایران")
+                    IranPortfolioAutomationScreen(
+                        this, content,
+                        onOpenPortfolio = {
+                            setupScreen("مدیریت پرتفوی بورس ایران")
+                            IranPortfolioScreen(this, content) { showIranStockMarket() }.show()
+                        },
+                        onOpenBroker = {
+                            setupScreen("مدیریت کارگزاری‌ها")
+                            BrokerIntegrationScreen(this, content) { showHome() }.show()
+                        },
+                        onBack = { showHome() }
+                    ).show()
+                },
                 "مدیریت معاملات و گزارش‌ها" to { showTrades() }
             )
         ) }
