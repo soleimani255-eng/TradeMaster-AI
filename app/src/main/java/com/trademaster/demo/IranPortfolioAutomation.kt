@@ -156,8 +156,8 @@ class IranPortfolioAutomationScreen(
         ).apply { bottomMargin = dp(7) })
     }
 
-    private fun numberField(label: String, value: String, integer: Boolean = false): EditText {
-        addText(label)
+    private fun numberField(label: String, value: String, integer: Boolean = false, parent: LinearLayout = root): EditText {
+        addText(label, parent = parent)
         return EditText(activity).apply {
             setSingleLine(true)
             inputType = InputType.TYPE_CLASS_NUMBER or
