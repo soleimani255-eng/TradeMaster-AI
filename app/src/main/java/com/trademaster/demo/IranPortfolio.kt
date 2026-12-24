@@ -81,7 +81,7 @@ object IranPortfolioManager {
         return result.sortedBy { it.timestamp }.toMutableList()
     }
 
-    private fun saveTransactions(context: Context, items: List<IranPortfolioTransaction>) {
+    private fun saveTransactions(context: Context, items: List<IranPortfolioTransaction>): Boolean {
         val array = JSONArray()
         items.forEach { tx ->
             array.put(JSONObject().apply {
@@ -95,7 +95,8 @@ object IranPortfolioManager {
                 put("timestamp", tx.timestamp)
             })
         }
-        prefs(context).edit().putString(TRANSACTIONS, array.toString()).apply()
+        // Synchronous commit lets the UI report persistence failure instead of claiming success.
+        return prefs(context).edit().putString(TRANSACTIONS, array.toString()).commit()
     }
 
     private fun readPrices(context: Context): JSONObject =
@@ -141,20 +142,22 @@ object IranPortfolioManager {
             return "موجودی نقدی برای این برداشت کافی نیست."
         }
 
+        val now = System.currentTimeMillis()
+        val nextId = maxOf(now, (existing.maxOfOrNull { it.id } ?: 0L) + 1L)
         existing.add(
             IranPortfolioTransaction(
-                id = System.currentTimeMillis(),
+                id = nextId,
                 action = action,
                 assetType = assetType,
                 symbol = cleanSymbol,
                 quantity = if (action == IranPortfolioAction.DEPOSIT || action == IranPortfolioAction.WITHDRAW) 0.0 else quantity,
                 price = price,
                 fee = fee,
-                timestamp = System.currentTimeMillis()
+                timestamp = now
             )
         )
-        saveTransactions(context, existing)
-        return null
+        return if (saveTransactions(context, existing)) null
+        else "ذخیره تراکنش در حافظه انجام نشد؛ دوباره بررسی کنید."
     }
 
     fun updateLastPrice(context: Context, symbol: String, assetType: IranAssetType, price: Double): Boolean {
