@@ -199,7 +199,7 @@ object IranStockPaperAutopilot {
             val stop = p.optDouble("stop")
             val target = p.optDouble("target")
             val bearish = analysis?.let { it.baseSignal == "SELL" && it.score >= 65 } == true
-            val canManage = isPaperEnabled(context) &&
+            val canManage = !cancelRequested.get() && isPaperEnabled(context) &&
                 !IranPortfolioAutomationStore.load(context).emergencyStop
             val exit = canManage && (price <= stop || price >= target || bearish)
             if (exit && qty > 0.0 && price > 0.0) {
@@ -225,7 +225,7 @@ object IranStockPaperAutopilot {
         if (!dailyLimitReached && tradesToday < settings.maxDailyTrades &&
             retained.length() < settings.maxConcurrentPositions) {
             for (analysis in analyses.sortedByDescending { it.score }) {
-                if (!isPaperEnabled(context) ||
+                if (cancelRequested.get() || !isPaperEnabled(context) ||
                     IranPortfolioAutomationStore.load(context).emergencyStop ||
                     tradesToday >= settings.maxDailyTrades ||
                     retained.length() >= settings.maxConcurrentPositions) break
