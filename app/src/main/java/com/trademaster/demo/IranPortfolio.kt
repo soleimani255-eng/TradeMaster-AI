@@ -368,19 +368,20 @@ class IranPortfolioScreen(
             show()
             AlertDialog.Builder(context)
                 .setTitle("نتیجه به‌روزرسانی قیمت‌ها")
-                .setMessage("قیمت به‌روز شده: $updated نماد\\nناموفق: $failed نماد\\nمنبع: TSETMC")
+                .setMessage("قیمت به‌روز شده: $updated نماد\nناموفق: $failed نماد\nمنبع: TSETMC")
                 .setPositiveButton("باشه", null).show()
             return
         }
         val holding = holdings[index]
-        IranStockMarketData.searchSymbols(holding.symbol) { matches, searchError ->
+        IranStockMarketData.searchSymbols(holding.symbol) { matches, _ ->
+            // Never map a holding to a merely similar search result.
             val instrument = matches?.firstOrNull {
                 it.symbol.equals(holding.symbol, ignoreCase = true)
-            } ?: matches?.firstOrNull()
+            }
             if (instrument == null) {
                 refreshPriceAt(holdings, index + 1, updated, failed + 1, progress)
             } else {
-                IranStockMarketData.fetchQuote(instrument.insCode) { quote, quoteError ->
+                IranStockMarketData.fetchQuote(instrument.insCode) { quote, _ ->
                     val saved = quote?.let {
                         IranPortfolioManager.updateLastPrice(context, holding.symbol, holding.assetType, it.lastPrice)
                     } == true
