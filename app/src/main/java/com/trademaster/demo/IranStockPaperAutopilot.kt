@@ -131,12 +131,18 @@ object IranStockPaperAutopilot {
                 .put("history", JSONArray())
             if (!current.edit().putString(LEDGER, ledger.toString()).commit()) return false
         }
-        return current.edit().putBoolean("enabled", true).commit()
+        val armed = context.getSharedPreferences("iran_portfolio_autopilot_v1", Context.MODE_PRIVATE)
+            .edit().putBoolean("emergency_stop", false).commit()
+        if (!armed) return false
+        val enabled = current.edit().putBoolean("enabled", true).commit()
+        if (!enabled) return false
+        return IranStockPaperScheduler.schedule(context)
     }
 
     fun disablePaper(context: Context) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit().putBoolean("enabled", false).commit()
+        IranStockPaperScheduler.cancel(context)
     }
 
     private fun today(): String = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
