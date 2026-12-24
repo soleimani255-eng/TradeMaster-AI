@@ -61,7 +61,7 @@ EOF
 chmod 600 .env
 
 echo "Starting the local model service..."
-docker compose up -d ollama gateway
+docker compose up -d --build
 
 echo "Waiting for Ollama..."
 for _ in $(seq 1 60); do
