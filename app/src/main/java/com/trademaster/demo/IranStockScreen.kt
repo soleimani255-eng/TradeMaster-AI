@@ -3,6 +3,7 @@ package com.trademaster.demo
 import android.app.Activity
 import android.graphics.Color
 import android.view.Gravity
+import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -26,14 +27,10 @@ class IranStockScreen(
         addText("بازار بورس ایران", 21f, true)
         TradeMasterHelp.add(
             activity, container,
-            "در این بخش می‌توانید نماد شرکت‌ها را جستجو کنید، قیمت و اطلاعات معاملات را ببینید و تاریخچه روزانه را دریافت کنید.",
-            "راهنمای بورس ایران"
+            "جستجوی نماد، مشاهده قیمت و دریافت تاریخچه روزانه از منبع TSETMC. ممکن است داده‌ها با تأخیر منتشر شوند یا دسترسی سرور در بعضی شبکه‌ها محدود باشد. تاریخچه ممکن است تعدیل‌نشده باشد و تحلیل تکنیکال صرفاً غربالگری اولیه است؛ اثر افزایش سرمایه، سود نقدی، صف، دامنه نوسان و نقدشوندگی به‌طور کامل مدل نمی‌شود.",
+            "راهنمای بورس و محدودیت داده"
         )
-        addText(
-            "منبع داده: TSETMC | داده ممکن است با تأخیر باشد و دسترسی سرور در بعضی شبکه‌ها محدود شود.",
-            12f,
-            color = TradeMasterTheme.warningText(activity)
-        )
+        addText("منبع داده: TSETMC", 12f, color = TradeMasterTheme.secondary(activity))
 
         val searchInput = EditText(activity).apply {
             hint = "نماد یا نام شرکت؛ مانند فولاد"
@@ -50,7 +47,7 @@ class IranStockScreen(
         }
         container.addView(searchButton, matchWrap())
 
-        statusView = addText("برای شروع، نماد موردنظر را جستجو کنید.", 14f)
+        statusView = addText("", 14f).apply { visibility = View.GONE }
         resultArea = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
         }
@@ -61,6 +58,7 @@ class IranStockScreen(
     }
 
     private fun search(query: String) {
+        statusView?.visibility = View.VISIBLE
         statusView?.text = "در حال جستجوی نمادها..."
         resultArea?.removeAllViews()
         IranStockMarketData.searchSymbols(query) { items, error ->
@@ -125,12 +123,14 @@ class IranStockScreen(
                     addTextTo(resultArea, "تاریخچه معتبر دریافت‌شده: ${candles.size} روز معاملاتی", 14f, true)
                     addTextTo(resultArea, "آخرین تاریخ ثبت‌شده: ${candles.last().date}", 13f)
                     addTextTo(resultArea, "قیمت پایانی آخرین روز در تاریخچه: ${IranStockMarketData.formatRial(candles.last().close)} ریال", 13f)
-                    addTextTo(
-                        resultArea,
-                        "توجه: تاریخچه TSETMC ممکن است تعدیل‌نشده باشد؛ تحلیل تکنیکال زیر صرفاً غربالگری اولیه است و اثر افزایش سرمایه، سود نقدی، صف، دامنه نوسان و نقدشوندگی را کامل مدل نمی‌کند.",
-                        12f,
-                        color = TradeMasterTheme.warningText(activity)
-                    )
+                    resultArea?.let { area ->
+                        TradeMasterHelp.add(
+                            activity,
+                            area,
+                            "تاریخچه TSETMC ممکن است تعدیل‌نشده باشد. تحلیل تکنیکال صرفاً غربالگری اولیه است و اثر افزایش سرمایه، سود نقدی، صف، دامنه نوسان و نقدشوندگی را به‌طور کامل مدل نمی‌کند.",
+                            "محدودیت‌های تاریخچه و تحلیل"
+                        )
+                    }
                     val technical = IranStockTechnicalAnalyzer.analyze(instrument, quote, candles)
                     if (technical == null) {
                         addTextTo(resultArea, "تحلیل تکنیکال انجام نشد؛ داده‌های معتبر کافی نبود.", 13f,
