@@ -25,6 +25,9 @@ jobs:
       - name: Check setup script syntax
         run: bash -n infra/diba-local/setup.sh
 
+      - name: Check adapter Python syntax
+        run: python3 -m py_compile infra/diba-local/adapter/app.py
+
       - name: Validate Compose and Caddy configuration
         working-directory: infra/diba-local
         run: |
