@@ -112,7 +112,7 @@ object IranStockTechnicalAnalyzer {
                 indicators = indicators
             )
             IranStockTechnicalAnalysis(
-                direction, baseSignal, score, latest, sma20, sma50,
+                direction, baseSignal, score, quote.lastPrice, sma20, sma50,
                 rsi, macd, macdSignal, volumeRatio, momentum, summary, snapshot
             )
         } catch (_: Exception) {
