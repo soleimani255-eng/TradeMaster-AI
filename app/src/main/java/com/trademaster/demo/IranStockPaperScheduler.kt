@@ -73,6 +73,7 @@ class IranStockPaperJobService : JobService() {
 
     override fun onStopJob(params: JobParameters): Boolean {
         active.remove(params.jobId)
+        IranStockPaperAutopilot.cancelCurrentCycle()
         return true
     }
 }
