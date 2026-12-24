@@ -136,7 +136,14 @@ object IranStockPaperAutopilot {
         if (!armed) return false
         val enabled = current.edit().putBoolean("enabled", true).commit()
         if (!enabled) return false
-        return IranStockPaperScheduler.schedule(context)
+        val scheduled = IranStockPaperScheduler.schedule(context)
+        if (!scheduled) {
+            current.edit().putBoolean("enabled", false).commit()
+            context.getSharedPreferences("iran_portfolio_autopilot_v1", Context.MODE_PRIVATE)
+                .edit().putBoolean("emergency_stop", true).commit()
+            return false
+        }
+        return true
     }
 
     fun disablePaper(context: Context) {
@@ -200,7 +207,9 @@ object IranStockPaperAutopilot {
         if (!dailyLimitReached && tradesToday < settings.maxDailyTrades &&
             retained.length() < settings.maxConcurrentPositions) {
             for (analysis in analyses.sortedByDescending { it.score }) {
-                if (tradesToday >= settings.maxDailyTrades ||
+                if (!isPaperEnabled(context) ||
+                    IranPortfolioAutomationStore.load(context).emergencyStop ||
+                    tradesToday >= settings.maxDailyTrades ||
                     retained.length() >= settings.maxConcurrentPositions) break
                 val symbol = analysis.snapshot.symbol.uppercase(Locale.ROOT)
                 if (analysis.baseSignal != "BUY" || analysis.score < 70) continue
