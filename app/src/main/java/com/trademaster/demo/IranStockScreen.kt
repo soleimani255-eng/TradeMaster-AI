@@ -82,6 +82,7 @@ class IranStockScreen(
     }
 
     private fun loadInstrument(instrument: IranStockInstrument, addToWatchlist: Boolean) {
+        statusView?.visibility = View.VISIBLE
         selected = instrument
         if (addToWatchlist) saveToWatchlist(instrument)
         statusView?.text = "در حال دریافت قیمت ${instrument.symbol}..."
