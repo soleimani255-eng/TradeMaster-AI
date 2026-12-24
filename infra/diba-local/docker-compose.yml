@@ -13,6 +13,18 @@ services:
       timeout: 10s
       retries: 5
 
+  adapter:
+    build: ./adapter
+    restart: unless-stopped
+    environment:
+      OLLAMA_URL: http://ollama:11434
+      DIBA_MODEL: diba
+    depends_on:
+      ollama:
+        condition: service_started
+    expose:
+      - "8000"
+
   gateway:
     image: caddy:2-alpine
     restart: unless-stopped
