@@ -173,6 +173,9 @@ object IranPortfolioManager {
 
     fun transactionCount(context: Context): Int = readTransactions(context).size
 
+    fun recentTransactions(context: Context, limit: Int = 10): List<IranPortfolioTransaction> =
+        readTransactions(context).asReversed().take(limit.coerceIn(1, 100))
+
     fun hasUpdatedPrice(context: Context, symbol: String, assetType: IranAssetType): Boolean {
         val key = "${assetType.name}:${symbol.trim().uppercase(Locale.ROOT)}"
         return readPrices(context).has(key)
@@ -291,6 +294,35 @@ class IranPortfolioScreen(
             val type = if (item.assetType == IranAssetType.STOCK) "سهام" else "صندوق"
             val priceLabel = if (IranPortfolioManager.hasUpdatedPrice(context, item.symbol, item.assetType)) "آخرین قیمت ثبت‌شده" else "قیمت مبنا (هنوز قیمت بازار ثبت نشده)"
             addText("${item.symbol} | $type\nتعداد: ${item.quantity}\nمیانگین بهای تمام‌شده: ${IranStockMarketData.formatRial(item.averageCost)} ریال\n$priceLabel: ${IranStockMarketData.formatRial(item.lastPrice)} ریال\nارزش محاسباتی: ${IranStockMarketData.formatRial(item.marketValue)} ریال\nسود/زیان محاسباتی: ${IranStockMarketData.formatRial(item.unrealizedPnl)} ریال")
+        }
+        addText("تاریخچه تراکنش‌ها", 18f, true)
+        val recent = IranPortfolioManager.recentTransactions(context, 10)
+        if (recent.isEmpty()) {
+            addText("هنوز تراکنشی برای نمایش وجود ندارد.", 12f)
+        } else {
+            recent.forEach { tx ->
+                val actionLabel = when (tx.action) {
+                    IranPortfolioAction.BUY -> "خرید"
+                    IranPortfolioAction.SELL -> "فروش"
+                    IranPortfolioAction.DEPOSIT -> "واریز"
+                    IranPortfolioAction.WITHDRAW -> "برداشت"
+                }
+                val assetLabel = when (tx.assetType) {
+                    IranAssetType.STOCK -> "سهام"
+                    IranAssetType.FUND -> "صندوق"
+                    null -> "وجه نقد"
+                }
+                val amountLabel = if (tx.action == IranPortfolioAction.DEPOSIT || tx.action == IranPortfolioAction.WITHDRAW) {
+                    IranStockMarketData.formatRial(tx.price)
+                } else {
+                    "${tx.quantity} × ${IranStockMarketData.formatRial(tx.price)}"
+                }
+                addText(
+                    "${IranDateFormatter.format(context, tx.timestamp)} | $actionLabel $assetLabel ${tx.symbol}\n" +
+                        "$amountLabel ریال | کارمزد: ${IranStockMarketData.formatRial(tx.fee)} ریال",
+                    12f
+                )
+            }
         }
         addText("ثبت رویدادهای پرتفوی", 18f, true)
         button("ثبت واریز وجه") { showCashDialog(IranPortfolioAction.DEPOSIT) }
