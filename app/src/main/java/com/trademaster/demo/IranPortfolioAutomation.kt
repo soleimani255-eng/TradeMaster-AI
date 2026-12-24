@@ -1,6 +1,7 @@
 package com.trademaster.demo
 
 import android.app.Activity
+import android.content.Context
 import android.app.AlertDialog
 import android.graphics.Color
 import android.text.InputType
@@ -32,8 +33,8 @@ data class IranPortfolioAutomationSettings(
 object IranPortfolioAutomationStore {
     private const val PREFS = "iran_portfolio_autopilot_v1"
 
-    fun load(activity: Activity): IranPortfolioAutomationSettings {
-        val p = activity.getSharedPreferences(PREFS, Activity.MODE_PRIVATE)
+    fun load(context: Context): IranPortfolioAutomationSettings {
+        val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         return IranPortfolioAutomationSettings(
             dailyLossLimitPercent = p.getFloat("daily_loss", 2f).toDouble(),
             riskPerTradePercent = p.getFloat("risk_per_trade", 0.5f).toDouble(),
