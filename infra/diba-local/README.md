@@ -5,7 +5,7 @@ This folder provisions a self-hosted **Diba-Base Q4_K_M** model behind an HTTPS 
 ## What this provides
 
 - Diba-Base, approximately 4B parameters, using the publisher's GGUF quantization and Ollama Modelfile.
-- Ollama's OpenAI-compatible chat-completions API.
+- A small FastAPI adapter exposing the TradeMaster `/v1/analyze` response envelope, backed by Ollama locally.
 - Caddy HTTPS termination and Basic Auth; Ollama's port 11434 is not published to the host.
 - Persistent model/runtime volumes.
 - No Cloudflare, Groq, or Firebase dependency for inference requests.
@@ -39,25 +39,36 @@ Do not commit or share `.env`. Do not publish Ollama's port 11434. Restrict acce
 After DNS and HTTPS become active:
 
 ```bash
-curl --fail --user 'YOUR_USER:YOUR_PASSWORD' https://YOUR_DOMAIN/api/tags
+curl --fail --user 'YOUR_USER:YOUR_PASSWORD' https://YOUR_DOMAIN/health
 ```
 
-OpenAI-compatible request:
+TradeMaster-compatible analysis request:
 
 ```bash
 curl --fail --user 'YOUR_USER:YOUR_PASSWORD' \
-  https://YOUR_DOMAIN/v1/chat/completions \
+  https://YOUR_DOMAIN/v1/analyze \
   -H 'Content-Type: application/json' \
   -d '{
-    "model": "diba",
-    "messages": [
-      {"role": "system", "content": "به فارسی روشن و دقیق پاسخ بده."},
-      {"role": "user", "content": "تفاوت RSI و MACD را کوتاه توضیح بده."}
-    ],
-    "temperature": 0,
-    "stream": false
+    "market_type": "iran_stock",
+    "symbol": "فولاد",
+    "timeframe": "1d",
+    "base_signal": "HOLD",
+    "base_score": 50,
+    "indicators": {
+      "last_price": 1000,
+      "sma20": 990,
+      "sma50": 980,
+      "macd": 1.2,
+      "macd_signal": 1.4,
+      "momentum_5d_percent": -0.5,
+      "volume_ratio_20d": 0.8,
+      "trade_volume": 100000,
+      "trade_count": 120
+    }
   }'
 ```
+
+The adapter validates the snapshot, requests schema-constrained JSON from local Diba, validates the response, and applies conservative base-signal and liquidity priority gates.
 
 ## Offline operation
 
