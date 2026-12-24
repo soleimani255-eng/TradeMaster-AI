@@ -71,7 +71,7 @@ for _ in $(seq 1 60); do
   sleep 5
 done
 
-docker compose exec -T ollama ollama create diba -f /models/diba/Modelfile
+docker compose exec -T ollama sh -lc 'cd /models/diba && ollama create diba -f Modelfile'
 
 echo
 echo "Diba-Base is installed. API base URL: https://$domain/v1"
