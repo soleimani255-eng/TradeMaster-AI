@@ -168,27 +168,14 @@ object CryptoMarketData {
                             volume = item.getString(5).toDouble(),
                             closeTime = item.getLong(6)
                         )
-                        val validNumbers = listOf(
-                            candle.open, candle.high, candle.low,
-                            candle.close, candle.volume
-                        ).all { it.isFinite() }
-                        if (!validNumbers || candle.open <= 0.0 ||
-                            candle.low <= 0.0 || candle.close <= 0.0 ||
-                            candle.high < candle.low ||
-                            candle.high < maxOf(candle.open, candle.close) ||
-                            candle.low > minOf(candle.open, candle.close) ||
-                            candle.volume < 0.0 ||
-                            candle.closeTime < candle.openTime
-                        ) {
+                        if (!MarketCandleRules.isValid(candle)) {
                             throw IllegalStateException("داده نامعتبر در کندل شماره ${i + 1}.")
                         }
                         candles.add(candle)
                     }
 
                     val ordered = candles.sortedBy { it.openTime }
-                    if (ordered.zipWithNext().any { (a, b) ->
-                        b.openTime <= a.openTime || b.closeTime <= a.closeTime
-                    }) {
+                    if (!MarketCandleRules.isChronological(ordered)) {
                         throw IllegalStateException("ترتیب زمانی کندل‌های دریافتی نامعتبر است.")
                     }
 
