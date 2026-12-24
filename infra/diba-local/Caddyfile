@@ -9,5 +9,5 @@
         {$DIBA_USER} {$DIBA_PASSWORD_HASH}
     }
 
-    reverse_proxy ollama:11434
+    reverse_proxy adapter:8000
 }
