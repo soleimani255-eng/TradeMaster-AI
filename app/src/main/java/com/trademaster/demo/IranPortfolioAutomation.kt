@@ -133,8 +133,8 @@ class IranPortfolioAutomationScreen(
 ) {
     private fun dp(value: Int) = (value * activity.resources.displayMetrics.density).toInt()
 
-    private fun addText(text: String, size: Float = 14f, bold: Boolean = false, color: Int = TradeMasterTheme.text(activity)) {
-        root.addView(TextView(activity).apply {
+    private fun addText(text: String, size: Float = 14f, bold: Boolean = false, color: Int = TradeMasterTheme.text(activity), parent: LinearLayout = root) {
+        parent.addView(TextView(activity).apply {
             this.text = text
             textSize = size
             setTextColor(color)
@@ -144,8 +144,8 @@ class IranPortfolioAutomationScreen(
         })
     }
 
-    private fun addButton(label: String, action: () -> Unit) {
-        root.addView(Button(activity).apply {
+    private fun addButton(label: String, action: () -> Unit, parent: LinearLayout = root) {
+        parent.addView(Button(activity).apply {
             text = label
             isAllCaps = false
             TradeMasterTheme.styleButton(activity, this)
@@ -165,7 +165,7 @@ class IranPortfolioAutomationScreen(
             setText(value)
             textSize = 15f
             TradeMasterTheme.styleInput(activity, this)
-            root.addView(this)
+            parent.addView(this)
         }
     }
 
@@ -175,97 +175,99 @@ class IranPortfolioAutomationScreen(
         val summary = IranPortfolioManager.summary(activity)
         val holdings = IranPortfolioManager.holdings(activity)
         val imported = MofidPortfolioImport.savedPositions(activity)
+        val paperEnabled = activity.getSharedPreferences("iran_stock_paper_autopilot_v1", Activity.MODE_PRIVATE)
+            .getBoolean("enabled", false)
 
-        addText("مدیریت هوشمند پرتفوی بورس ایران", 20f, true)
+        addText("مدیریت هوشمند پرتفوی", 20f, true)
         addText(
-            "هدف این بخش پایش سبد، رتبه‌بندی فرصت‌ها، کنترل وزن دارایی‌ها و در آینده اجرای خودکار سفارش‌ها در چارچوب محدودیت‌های شماست.",
-            14f
-        )
-        val status = when {
-            settings.emergencyStop -> "قفل ایمنی فعال است"
-            else -> "قفل ایمنی غیرفعال است"
-        }
-        addText(
-            "$status\nاجرای سفارش واقعی: غیرفعال\nوضعیت فعلی: آماده‌سازی سیاست ریسک؛ موتور معامله‌گری هنوز فعال نیست",
-            15f, true,
+            "موتور: ${if (paperEnabled) "شبیه‌سازی فعال" else "متوقف"}  |  توقف ایمنی: ${if (settings.emergencyStop) "فعال" else "غیرفعال"}",
+            14f, true,
             if (settings.emergencyStop) TradeMasterTheme.danger(activity) else TradeMasterTheme.success(activity)
         )
+        addText("سفارش واقعی کارگزاری: غیرفعال", 12f, false, TradeMasterTheme.warningText(activity))
 
-        addText("نمای کلی دارایی‌های ثبت‌شده", 17f, true)
         addText(
-            "وجه نقد دفتر معاملات: ${IranStockMarketData.formatRial(summary.cash)} ریال\n" +
-                "ارزش سهام و صندوق‌های دفتر: ${IranStockMarketData.formatRial(summary.holdingsValue)} ریال\n" +
-                "ارزش کل دفتر: ${IranStockMarketData.formatRial(summary.totalAssets)} ریال\n" +
-                "تعداد نمادهای دفتر: ${holdings.size}\n" +
-                "دارایی‌های واردشده از فایل مفید: ${imported.size} نماد"
-        )
-        addButton("مشاهده و تکمیل پرتفوی") { onOpenPortfolio() }
-        addButton("مدیریت اتصال کارگزاری") { onOpenBroker() }
-
-        addText("موتور پایش و معاملات آزمایشی بورس ایران", 17f, true)
-        addText(
-            if (IranStockPaperAutopilot.paperSummary(activity).contains("هنوز ساخته نشده")) {
-                "حساب آزمایشی هنوز ساخته نشده است. برای شروع، باید در دفتر پرتفوی سرمایه ثبت شده باشد."
-            } else {
-                IranStockPaperAutopilot.paperSummary(activity)
-            },
+            "ارزش پرتفوی: ${IranStockMarketData.formatRial(summary.totalAssets)} ریال\n" +
+                "نقد: ${IranStockMarketData.formatRial(summary.cash)}  |  نمادها: ${holdings.size}  |  واردشده از مفید: ${imported.size}",
             13f
         )
-        addButton("فعال‌سازی حساب معاملات آزمایشی") {
-            AlertDialog.Builder(activity)
-                .setTitle("فعال‌سازی شبیه‌سازی")
-                .setMessage(
-                    "از این پس برنامه می‌تواند بر اساس نمادهای مجاز و محدودیت‌های ذخیره‌شده، معاملات فرضی را در یک دفتر جداگانه ثبت کند. هیچ سفارشی به کارگزاری ارسال نمی‌شود و دفتر واقعی پرتفوی تغییر نمی‌کند."
-                )
-                .setNegativeButton("انصراف", null)
-                .setPositiveButton("فعال‌سازی") { _, _ ->
-                    if (IranStockPaperAutopilot.enablePaper(activity)) {
-                        toast("حساب آزمایشی فعال شد.")
-                        show()
-                    } else {
-                        toast("ابتدا تنظیمات را ذخیره و در دفتر پرتفوی موجودی مثبت ثبت کنید.")
-                    }
-                }
-                .show()
-        }
-        addButton("اجرای چرخه پایش و شبیه‌سازی بازار") {
-            toast("در حال دریافت داده‌های بورس و تحلیل نمادهای مجاز...")
-            IranStockPaperAutopilot.runCycle(activity) { result, error ->
-                val message = result?.report ?: (error ?: "خطای نامشخص")
+        addButton("مشاهده پرتفوی") { onOpenPortfolio() }
+        addButton("اتصال کارگزاری") { onOpenBroker() }
+
+        addText("معاملات آزمایشی", 16f, true)
+        val paperSummary = IranStockPaperAutopilot.paperSummary(activity)
+        addText(
+            if (paperSummary.contains("هنوز ساخته نشده")) "حساب آزمایشی ایجاد نشده است."
+            else paperSummary.lines().drop(1).take(4).joinToString("\n"),
+            12f
+        )
+        addButton(if (paperEnabled) "شبیه‌سازی فعال است" else "فعال‌سازی شبیه‌سازی") {
+            if (paperEnabled) {
+                toast("حساب شبیه‌سازی در حال اجراست.")
+            } else {
                 AlertDialog.Builder(activity)
-                    .setTitle("گزارش پایش بورس ایران")
-                    .setMessage(message)
+                    .setTitle("فعال‌سازی شبیه‌سازی")
+                    .setMessage("معاملات فرضی در دفتر جداگانه ثبت می‌شوند؛ هیچ سفارشی به کارگزاری ارسال نمی‌شود.")
+                    .setNegativeButton("انصراف", null)
+                    .setPositiveButton("فعال‌سازی") { _, _ ->
+                        if (IranStockPaperAutopilot.enablePaper(activity)) {
+                            toast("شبیه‌سازی فعال شد.")
+                            show()
+                        } else {
+                            toast("تنظیمات را ذخیره و موجودی مثبت در پرتفوی ثبت کنید.")
+                        }
+                    }
+                    .show()
+            }
+        }
+        addButton("اجرای پایش و مشاهده گزارش") {
+            toast("در حال پایش نمادهای مجاز...")
+            IranStockPaperAutopilot.runCycle(activity) { result, error ->
+                AlertDialog.Builder(activity)
+                    .setTitle("گزارش پایش")
+                    .setMessage(result?.report ?: (error ?: "خطای نامشخص"))
                     .setPositiveButton("باشه") { _, _ -> show() }
                     .show()
             }
         }
-        addButton("توقف معاملات آزمایشی") {
-            IranStockPaperAutopilot.disablePaper(activity)
-            IranPortfolioAutomationStore.stop(activity)
-            toast("موتور معاملات آزمایشی متوقف شد.")
-            show()
+        addButton("توقف اضطراری") {
+            if (IranPortfolioAutomationStore.stop(activity)) {
+                toast("توقف اضطراری فعال شد.")
+                show()
+            } else toast("ثبت توقف اضطراری ناموفق بود.")
         }
 
-        addText("محدودیت‌های مدیریت خودکار", 17f, true)
-        val daily = numberField("حداکثر زیان روزانه (٪؛ ۰٫۱ تا ۳)", settings.dailyLossLimitPercent.toString())
-        val perTrade = numberField("ریسک مجاز هر معامله (٪؛ ۰٫۱ تا ۰٫۷۵)", settings.riskPerTradePercent.toString())
-        val capital = numberField("حداکثر سرمایه درگیر کل (٪؛ ۱ تا ۸۰)", settings.maxCapitalUsagePercent.toString())
-        val single = numberField("حداکثر سرمایه روی یک نماد (٪؛ ۱ تا ۳۰)", settings.maxSingleSymbolPercent.toString())
-        val positions = numberField("حداکثر تعداد نمادهای هم‌زمان (۱ تا ۸)", settings.maxConcurrentPositions.toString(), true)
-        val trades = numberField("حداکثر معاملات روزانه (۱ تا ۲۰)", settings.maxDailyTrades.toString(), true)
-        addText("فهرست نمادهای مجاز؛ خالی باشد، خرید خودکار جدید مجاز نخواهد بود.")
+        val riskPanel = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = android.view.View.GONE
+            setPadding(dp(8), dp(4), dp(8), dp(4))
+        }
+        var riskExpanded = false
+        addButton("نمایش تنظیمات ریسک") {
+            riskExpanded = !riskExpanded
+            riskPanel.visibility = if (riskExpanded) android.view.View.VISIBLE else android.view.View.GONE
+        }
+
+        addText("محدودیت‌های ریسک", 15f, true, parent = riskPanel)
+        val daily = numberField("حداکثر زیان روزانه (%)", settings.dailyLossLimitPercent.toString(), parent = riskPanel)
+        val perTrade = numberField("ریسک هر معامله (%)", settings.riskPerTradePercent.toString(), parent = riskPanel)
+        val capital = numberField("حداکثر سرمایه درگیر کل (%)", settings.maxCapitalUsagePercent.toString(), parent = riskPanel)
+        val single = numberField("حداکثر سرمایه روی یک نماد (%)", settings.maxSingleSymbolPercent.toString(), parent = riskPanel)
+        val positions = numberField("حداکثر موقعیت هم‌زمان", settings.maxConcurrentPositions.toString(), true, riskPanel)
+        val trades = numberField("حداکثر معاملات روزانه", settings.maxDailyTrades.toString(), true, riskPanel)
+        addText("نمادهای مجاز", 13f, true, parent = riskPanel)
         val symbols = EditText(activity).apply {
             setSingleLine(false)
             minLines = 2
             setText(settings.allowedSymbols)
             hint = "مثال: فولاد، فملی، شپنا"
-            textSize = 15f
+            textSize = 14f
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
             TradeMasterTheme.styleInput(activity, this)
-            root.addView(this)
+            riskPanel.addView(this)
         }
 
-        addButton("ذخیره محدودیت‌های پرتفوی") {
+        addButton("ذخیره تنظیمات ریسک", {
             val d = daily.text.toString().trim().replace(',', '.').toDoubleOrNull()
             val r = perTrade.text.toString().trim().replace(',', '.').toDoubleOrNull()
             val c = capital.text.toString().trim().replace(',', '.').toDoubleOrNull()
@@ -273,33 +275,23 @@ class IranPortfolioAutomationScreen(
             val p = positions.text.toString().trim().toIntOrNull()
             val t = trades.text.toString().trim().toIntOrNull()
             if (d == null || r == null || c == null || s == null || p == null || t == null) {
-                toast("همه محدودیت‌ها باید مقدار عددی معتبر داشته باشند.")
+                toast("مقادیر ریسک معتبر نیستند.")
                 return@addButton
             }
             val error = IranPortfolioAutomationStore.save(
                 activity, d, r, c, s, p, t, symbols.text.toString()
             )
             if (error == null) {
-                toast("محدودیت‌ها ذخیره شد؛ قفل ایمنی برای بازبینی مجدد فعال ماند.")
+                toast("تنظیمات ذخیره شد؛ قفل ایمنی فعال ماند.")
                 show()
             } else toast(error)
-        }
-
-        addButton("توقف اضطراری مدیریت پرتفوی") {
-            if (IranPortfolioAutomationStore.stop(activity)) {
-                toast("توقف اضطراری فعال شد. هرگونه فعال‌سازی آینده مسدود است.")
-                show()
-            } else toast("ثبت توقف اضطراری ناموفق بود.")
-        }
-
+        }, riskPanel)
         addText(
-            "مقادیر آغازین پیشنهادی: زیان روزانه ۲٪، ریسک هر معامله ۰٫۵٪، سرمایه درگیر ۲۵٪، سقف هر نماد ۱۰٪، حداکثر ۳ نماد هم‌زمان و ۵ معامله در روز. این محدودیت‌ها ریسک را کنترل می‌کنند اما از زیان یا شکاف قیمت جلوگیری قطعی نمی‌کنند.",
-            13f, false, TradeMasterTheme.warningText(activity)
+            "پیش‌فرض‌ها: زیان روزانه ۲٪، ریسک هر معامله ۰٫۵٪، سرمایه درگیر ۲۵٪، هر نماد ۱۰٪.",
+            11f, false, TradeMasterTheme.warningText(activity), riskPanel
         )
-        addText(
-            "اتصال فعلی کارگزاری فقط در حد ثبت پروفایل و واردسازی فایل است. برای سفارش واقعی باید API رسمی و مجاز کارگزاری، احراز هویت امن سمت سرور، کنترل سفارش تکراری، بررسی مانده و موقعیت، محدودیت دامنه نوسان و تأییدهای عملیاتی فراهم شود.",
-            13f
-        )
+        root.addView(riskPanel)
+
         addButton("بازگشت") { onBack() }
     }
 
