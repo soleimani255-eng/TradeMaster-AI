@@ -144,7 +144,7 @@ class IranPortfolioAutomationScreen(
         })
     }
 
-    private fun addButton(label: String, action: () -> Unit, parent: LinearLayout = root) {
+    private fun addButton(label: String, parent: LinearLayout = root, action: () -> Unit) {
         parent.addView(Button(activity).apply {
             text = label
             isAllCaps = false
@@ -267,7 +267,7 @@ class IranPortfolioAutomationScreen(
             riskPanel.addView(this)
         }
 
-        addButton("ذخیره تنظیمات ریسک", {
+        addButton("ذخیره تنظیمات ریسک", riskPanel) {
             val d = daily.text.toString().trim().replace(',', '.').toDoubleOrNull()
             val r = perTrade.text.toString().trim().replace(',', '.').toDoubleOrNull()
             val c = capital.text.toString().trim().replace(',', '.').toDoubleOrNull()
@@ -285,7 +285,7 @@ class IranPortfolioAutomationScreen(
                 toast("تنظیمات ذخیره شد؛ قفل ایمنی فعال ماند.")
                 show()
             } else toast(error)
-        }, riskPanel)
+        }
         addText(
             "پیش‌فرض‌ها: زیان روزانه ۲٪، ریسک هر معامله ۰٫۵٪، سرمایه درگیر ۲۵٪، هر نماد ۱۰٪.",
             11f, false, TradeMasterTheme.warningText(activity), riskPanel
