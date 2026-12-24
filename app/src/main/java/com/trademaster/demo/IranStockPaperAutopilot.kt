@@ -86,7 +86,7 @@ object IranStockPaperAutopilot {
                         append("${a.snapshot.symbol}: $direction | امتیاز ${a.score}/100 | قیمت ${IranStockMarketData.formatRial(a.latestPrice)} ریال\n")
                         append("${a.summary}\n\n")
                     }
-                    append("این گزارش بر پایه داده‌های روزانه است؛ امتیاز، احتمال سود نیست. معاملات ثبت‌شده فقط شبیه‌سازی‌اند و کارمزدی در این مرحله منظور نشده است.")
+                    append("این گزارش بر پایه داده‌های روزانه است؛ امتیاز، احتمال سود نیست. معاملات فقط شبیه‌سازی‌اند. کارمزد و لغزش قیمت با نرخ‌های فرضی مدل شده و وجوه فروش پس از T+2 روز کاری آزاد می‌شوند؛ تعطیلات رسمی در تقویم تسویه لحاظ نشده‌اند.")
                 }
                 main.post { callback(IranPaperCycleResult(report, analyses, trading.first, trading.second), null) }
             } catch (e: Exception) {
@@ -144,6 +144,7 @@ object IranStockPaperAutopilot {
                 .put("trades_today", 0)
                 .put("positions", JSONArray())
                 .put("history", JSONArray())
+                .put("pending_settlements", JSONArray())
             if (!current.edit().putString(LEDGER, ledger.toString()).commit()) return false
         }
         val armed = context.getSharedPreferences("iran_portfolio_autopilot_v1", Context.MODE_PRIVATE)
@@ -180,6 +181,19 @@ object IranStockPaperAutopilot {
         var cash = ledger.optDouble("cash", 0.0)
         val positions = ledger.optJSONArray("positions") ?: JSONArray()
         val history = ledger.optJSONArray("history") ?: JSONArray()
+        val pending = ledger.optJSONArray("pending_settlements") ?: JSONArray()
+        val unsettled = JSONArray()
+        var settledAmount = 0.0
+        for (i in 0 until pending.length()) {
+            val item = pending.optJSONObject(i) ?: continue
+            val amount = item.optDouble("net_amount", 0.0)
+            if (amount > 0.0 && item.optLong("settles_at", Long.MAX_VALUE) <= System.currentTimeMillis()) {
+                cash += amount
+                settledAmount += amount
+            } else {
+                unsettled.put(item)
+            }
+        }
         var tradesToday = if (ledger.optString("day") == today()) ledger.optInt("trades_today", 0) else 0
         var startEquity = if (ledger.optString("day") == today()) ledger.optDouble("start_equity", cash) else cash
         var closed = 0
@@ -203,20 +217,42 @@ object IranStockPaperAutopilot {
                 !IranPortfolioAutomationStore.load(context).emergencyStop
             val exit = canManage && (price <= stop || price >= target || bearish)
             if (exit && qty > 0.0 && price > 0.0) {
-                cash += qty * price
+                val sellFill = IranPaperExecutionModel.sellFill(price)
+                val grossProceeds = qty * sellFill
+                val sellFee = IranPaperExecutionModel.fee(grossProceeds, IranPaperExecutionModel.SELL_FEE_RATE)
+                val netProceeds = (grossProceeds - sellFee).coerceAtLeast(0.0)
+                val entryGross = p.optDouble("entry_gross", entry * qty)
+                val entryFee = p.optDouble("entry_fee", 0.0)
+                val dueAt = IranPaperExecutionModel.settlementDueAt(System.currentTimeMillis())
+                unsettled.put(JSONObject()
+                    .put("symbol", symbol)
+                    .put("net_amount", netProceeds)
+                    .put("settles_at", dueAt)
+                    .put("gross_amount", grossProceeds)
+                    .put("fee", sellFee))
                 history.put(JSONObject()
-                    .put("symbol", symbol).put("qty", qty).put("entry", entry)
-                    .put("exit", price).put("pnl", (price - entry) * qty)
+                    .put("symbol", symbol).put("qty", qty)
+                    .put("reference_entry", p.optDouble("reference_entry", entry))
+                    .put("entry", entry).put("entry_gross", entryGross)
+                    .put("entry_fee", entryFee).put("exit_reference", price)
+                    .put("exit", sellFill).put("exit_gross", grossProceeds)
+                    .put("exit_fee", sellFee)
+                    .put("pnl", netProceeds - entryGross - entryFee)
+                    .put("settlement_due", dueAt)
                     .put("closed_at", System.currentTimeMillis()))
                 tradesToday++
                 closed++
             } else retained.put(p)
         }
 
-        var equity = cash
+        var equity = cash + (0 until unsettled.length()).sumOf { i ->
+            unsettled.optJSONObject(i)?.optDouble("net_amount") ?: 0.0
+        }
         for (i in 0 until retained.length()) {
             val p = retained.optJSONObject(i) ?: continue
-            equity += p.optDouble("qty") * p.optDouble("last")
+            val markedGross = p.optDouble("qty") * IranPaperExecutionModel.sellFill(p.optDouble("last"))
+            val markedFee = IranPaperExecutionModel.fee(markedGross, IranPaperExecutionModel.SELL_FEE_RATE)
+            equity += (markedGross - markedFee).coerceAtLeast(0.0)
         }
         if (ledger.optString("day") != today()) startEquity = equity
         val dailyDrawdown = if (startEquity > 0.0) ((startEquity - equity) / startEquity) * 100.0 else 100.0
@@ -234,7 +270,8 @@ object IranStockPaperAutopilot {
                 if ((0 until retained.length()).any { retained.optJSONObject(it)?.optString("symbol") == symbol }) continue
                 val allow = settings.allowedSymbols.split(',', '،').map { it.trim().uppercase(Locale.ROOT) }
                 if (symbol !in allow) continue
-                val price = analysis.latestPrice
+                val referencePrice = analysis.latestPrice
+                val price = IranPaperExecutionModel.buyFill(referencePrice)
                 val stop = price * 0.965
                 val target = price * 1.07
                 val sizing = RiskManager.calculate(equity, settings.riskPerTradePercent, price, stop, target)
@@ -245,13 +282,20 @@ object IranStockPaperAutopilot {
                     val p = retained.optJSONObject(idx) ?: return@sumOf 0.0
                     p.optDouble("qty") * p.optDouble("last")
                 }
-                val allocation = minOf(sizing.positionValue, maxBySymbol, maxTotal - used, cash)
-                val qty = floor(allocation / price)
+                val feeRate = IranPaperExecutionModel.BUY_FEE_RATE
+                val allocation = minOf(sizing.positionValue, maxBySymbol, maxTotal - used, cash / (1.0 + feeRate))
+                val qty = floor(allocation / (price * (1.0 + feeRate)))
                 if (!qty.isFinite() || qty < 1.0) continue
                 val value = qty * price
-                cash -= value
+                val buyFee = IranPaperExecutionModel.fee(value, feeRate)
+                val totalDebit = value + buyFee
+                if (totalDebit > cash) continue
+                cash -= totalDebit
                 retained.put(JSONObject()
                     .put("symbol", symbol).put("qty", qty).put("entry", price)
+                    .put("entry_gross", value).put("entry_fee", buyFee)
+                    .put("buy_fee_rate", feeRate)
+                    .put("reference_entry", referencePrice)
                     .put("stop", stop).put("target", target).put("last", price)
                     .put("opened_at", System.currentTimeMillis()))
                 tradesToday++
@@ -266,8 +310,12 @@ object IranStockPaperAutopilot {
             .put("trades_today", tradesToday)
             .put("positions", retained)
             .put("history", history)
+            .put("pending_settlements", unsettled)
             .put("daily_loss_limit_reached", dailyLimitReached)
-        prefs.edit().putString(LEDGER, updated.toString()).commit()
+            .put("last_settled_amount", settledAmount)
+        check(prefs.edit().putString(LEDGER, updated.toString()).commit()) {
+            "ذخیره دفتر معاملات آزمایشی ناموفق بود؛ تغییرات اعمال نشد."
+        }
         return Pair(opened, closed)
     }
 
@@ -280,11 +328,26 @@ object IranStockPaperAutopilot {
         val cash = ledger.optDouble("cash", 0.0)
         val marketValue = (0 until positions.length()).sumOf { i ->
             val p = positions.optJSONObject(i) ?: return@sumOf 0.0
-            p.optDouble("qty") * p.optDouble("last")
+            val gross = p.optDouble("qty") * IranPaperExecutionModel.sellFill(p.optDouble("last"))
+            (gross - IranPaperExecutionModel.fee(gross, IranPaperExecutionModel.SELL_FEE_RATE)).coerceAtLeast(0.0)
+        }
+        val pending = ledger.optJSONArray("pending_settlements") ?: JSONArray()
+        val pendingValue = (0 until pending.length()).sumOf { i ->
+            pending.optJSONObject(i)?.optDouble("net_amount") ?: 0.0
         }
         val realized = (0 until history.length()).sumOf { i ->
             history.optJSONObject(i)?.optDouble("pnl") ?: 0.0
         }
-        return "حساب آزمایشی مستقل\nوجه نقد: ${IranStockMarketData.formatRial(cash)} ریال\nارزش موقعیت‌ها: ${IranStockMarketData.formatRial(marketValue)} ریال\nارزش کل: ${IranStockMarketData.formatRial(cash + marketValue)} ریال\nسود/زیان بسته‌شده: ${IranStockMarketData.formatRial(realized)} ریال\nموقعیت‌های باز: ${positions.length()}\nمعاملات بسته‌شده: ${history.length()}"
+        return "حساب آزمایشی مستقل\nوجه نقد قابل‌استفاده: " + IranStockMarketData.formatRial(cash) +
+            " ریال\nمطالبات در انتظار تسویه: " + IranStockMarketData.formatRial(pendingValue) +
+            " ریال\nارزش خالص موقعیت‌ها: " + IranStockMarketData.formatRial(marketValue) +
+            " ریال\nارزش کل: " + IranStockMarketData.formatRial(cash + pendingValue + marketValue) +
+            " ریال\nسود/زیان بسته‌شده پس از هزینه‌ها: " + IranStockMarketData.formatRial(realized) +
+            " ریال\nموقعیت‌های باز: " + positions.length() +
+            "\nمعاملات بسته‌شده: " + history.length() +
+            "\nهزینه فرضی خرید: " + (IranPaperExecutionModel.BUY_FEE_RATE * 100) +
+            "% | فروش: " + (IranPaperExecutionModel.SELL_FEE_RATE * 100) +
+            "% | لغزش هر سمت: " + (IranPaperExecutionModel.SLIPPAGE_RATE * 100) +
+            "%\nتسویه فروش: T+2 روز کاری (بدون تعطیلات رسمی)"
     }
 }
