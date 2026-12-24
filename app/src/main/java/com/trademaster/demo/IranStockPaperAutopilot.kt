@@ -12,6 +12,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.math.floor
+import java.util.concurrent.atomic.AtomicBoolean
 
 data class IranPaperCycleResult(
     val report: String,
@@ -28,6 +29,7 @@ object IranStockPaperAutopilot {
     private const val PREFS = "iran_stock_paper_autopilot_v1"
     private const val LEDGER = "ledger"
     private val main = Handler(Looper.getMainLooper())
+    private val cycleRunning = AtomicBoolean(false)
 
     fun runCycle(context: Context, callback: (IranPaperCycleResult?, String?) -> Unit) {
         val settings = IranPortfolioAutomationStore.load(context)
@@ -43,6 +45,10 @@ object IranStockPaperAutopilot {
             return
         }
 
+        if (!cycleRunning.compareAndSet(false, true)) {
+            callback(null, "یک چرخه پایش دیگر در حال اجراست؛ کمی بعد دوباره تلاش کنید.")
+            return
+        }
         Thread({
             try {
                 val pool = Executors.newFixedThreadPool(4)
@@ -82,6 +88,8 @@ object IranStockPaperAutopilot {
                 main.post { callback(IranPaperCycleResult(report, analyses, trading.first, trading.second), null) }
             } catch (e: Exception) {
                 main.post { callback(null, e.message ?: "اجرای پایش ناموفق بود.") }
+            } finally {
+                cycleRunning.set(false)
             }
         }, "IranStock-PaperAutopilot").start()
     }
@@ -183,7 +191,9 @@ object IranStockPaperAutopilot {
             val stop = p.optDouble("stop")
             val target = p.optDouble("target")
             val bearish = analysis?.let { it.baseSignal == "SELL" && it.score >= 65 } == true
-            val exit = price <= stop || price >= target || bearish
+            val canManage = isPaperEnabled(context) &&
+                !IranPortfolioAutomationStore.load(context).emergencyStop
+            val exit = canManage && (price <= stop || price >= target || bearish)
             if (exit && qty > 0.0 && price > 0.0) {
                 cash += qty * price
                 history.put(JSONObject()
