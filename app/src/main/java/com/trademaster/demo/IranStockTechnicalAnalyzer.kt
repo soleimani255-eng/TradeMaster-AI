@@ -26,6 +26,13 @@ object IranStockTechnicalAnalyzer {
         candles: List<IranStockCandle>
     ): IranStockTechnicalAnalysis? {
         return try {
+            // The quote must belong to the exact instrument selected by the scanner.
+            // Reject mismatched or invalid quote payloads before producing a signal.
+            if (quote.insCode != instrument.insCode ||
+                !quote.lastPrice.isFinite() || quote.lastPrice <= 0.0 ||
+                !quote.closingPrice.isFinite() || quote.closingPrice <= 0.0 ||
+                !quote.changePercent.isFinite() || quote.volume < 0L ||
+                !quote.value.isFinite() || quote.value < 0.0) return null
             val ordered = candles.sortedBy { it.date }
             if (ordered.size < 55) return null
             if (ordered.any {
