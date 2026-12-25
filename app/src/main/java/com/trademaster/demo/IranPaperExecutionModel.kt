@@ -14,8 +14,8 @@ object IranPaperExecutionModel {
     private val iranZone: TimeZone get() = TimeZone.getTimeZone("Asia/Tehran")
 
     fun buyFeeRate(context: Context): Double = TradeMasterProfessionalSettings.buyFeeRate(context)
-    fun sellFeeRate(context: Context): Double = TradeMasterProfessionalSettings.sellFeeRate(context as android.app.Activity)
-    fun slippageRate(context: Context): Double = TradeMasterProfessionalSettings.slippageRate(context as android.app.Activity)
+    fun sellFeeRate(context: Context): Double = TradeMasterProfessionalSettings.sellFeeRate(context)
+    fun slippageRate(context: Context): Double = TradeMasterProfessionalSettings.slippageRate(context)
 
     fun buyFill(context: Context, referencePrice: Double): Double =
         referencePrice * (1.0 + slippageRate(context))
