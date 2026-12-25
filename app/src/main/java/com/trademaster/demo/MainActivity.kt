@@ -559,9 +559,14 @@ class MainActivity : Activity() {
 
     private fun showProfessionalSettings() {
         setupScreen("تنظیمات حرفه‌ای")
-        TradeMasterProfessionalSettingsScreen(this, content) {
-            showProfessionalSettings()
-        }.show()
+        TradeMasterProfessionalSettingsScreen(
+            this, content,
+            onRefresh = { showProfessionalSettings() },
+            onOpenRisk = { showRisk() },
+            onOpenAi = { showAiSettings() },
+            onOpenNotifications = { showBackgroundMonitoring() },
+            onOpenAppearance = { showAppearanceSettings() }
+        ).show()
     }
 
     private fun showAiSettings() {
