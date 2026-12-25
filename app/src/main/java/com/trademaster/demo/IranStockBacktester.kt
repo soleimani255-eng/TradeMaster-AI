@@ -2,6 +2,10 @@ package com.trademaster.demo
 
 import kotlin.math.max
 import kotlin.math.min
+import java.text.ParsePosition
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
 
 data class IranStockBacktestTrade(
     val symbol: String,
@@ -65,11 +69,24 @@ object IranStockBacktester {
             maxHoldingSessions !in 1..120
         ) return null
 
-        // Duplicate sessions make ordering and walk-forward boundaries ambiguous; reject them.
+        // Reject duplicate sessions and impossible calendar dates before sorting.
         if (sourceCandles.map { it.date }.toSet().size != sourceCandles.size) return null
+        val dateParser = SimpleDateFormat("yyyyMMdd", Locale.US).apply {
+            isLenient = false
+            timeZone = TimeZone.getTimeZone("Asia/Tehran")
+        }
+        fun validSessionDate(value: String): Boolean {
+            if (!value.matches(Regex("[0-9]{8}"))) return false
+            val position = ParsePosition(0)
+            val parsed = dateParser.parse(value, position) ?: return false
+            return position.index == value.length &&
+                SimpleDateFormat("yyyyMMdd", Locale.US).apply {
+                    timeZone = TimeZone.getTimeZone("Asia/Tehran")
+                }.format(parsed) == value
+        }
         val candles = sourceCandles.sortedBy { it.date }
         if (candles.size < 100 || candles.any {
-                it.date.length != 8 || !it.date.all(Char::isDigit) ||
+                !validSessionDate(it.date) ||
                     listOf(it.open, it.high, it.low, it.close, it.volume).any { v -> !v.isFinite() } ||
                     it.open <= 0.0 || it.high < max(it.open, it.close) ||
                     it.low > min(it.open, it.close) || it.low <= 0.0 || it.volume < 0.0
