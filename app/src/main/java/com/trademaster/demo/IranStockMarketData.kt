@@ -49,7 +49,10 @@ object IranStockMarketData {
 
     private fun parseTsetmcDate(value: String): Date? {
         if (!value.matches(Regex("[0-9]{8}"))) return null
-        val format = SimpleDateFormat("yyyyMMdd", Locale.US).apply { isLenient = false }
+        val format = SimpleDateFormat("yyyyMMdd", Locale.US).apply {
+            isLenient = false
+            timeZone = java.util.TimeZone.getTimeZone("Asia/Tehran")
+        }
         val position = ParsePosition(0)
         val parsed = format.parse(value, position) ?: return null
         return parsed.takeIf { position.index == value.length }
