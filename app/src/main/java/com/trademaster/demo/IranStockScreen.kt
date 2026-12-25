@@ -236,7 +236,16 @@ class IranStockScreen(
                         text = "اجرای بک‌تست روی تاریخچه دریافتی"
                         TradeMasterTheme.styleButton(activity, this)
                         setOnClickListener {
-                            val capital = capitalInput.text.toString().trim().toDoubleOrNull()
+                            val capitalText = capitalInput.text.toString().trim()
+                                .map { ch ->
+                                    when (ch) {
+                                        in '۰'..'۹' -> ('0'.code + (ch.code - '۰'.code)).toChar()
+                                        in '٠'..'٩' -> ('0'.code + (ch.code - '٠'.code)).toChar()
+                                        '٬', ',' -> ','
+                                        else -> ch
+                                    }
+                                }.joinToString("").replace(",", "")
+                            val capital = capitalText.toDoubleOrNull()
                             if (capital == null || capital <= 0.0) {
                                 addTextTo(resultArea, "سرمایه اولیه معتبر وارد کنید.", 13f,
                                     color = TradeMasterTheme.danger(activity))
@@ -271,7 +280,7 @@ class IranStockScreen(
                                             append("\nحداکثر افت سرمایه: ${String.format(java.util.Locale.US, "%.2f", result.maxDrawdownPercent)}٪")
                                             append("\n\nمعاملات اخیر:")
                                             result.trades.takeLast(5).forEach { trade ->
-                                                append("\n${trade.signalDate} | ورود ${trade.entryDate} | خروج ${trade.exitDate} | ${trade.exitReason} | سود خالص ${IranStockMarketData.formatRial(trade.netProfit)} ریال")
+                                                append("\n${formatHistoricalDate(trade.signalDate)} | ورود ${formatHistoricalDate(trade.entryDate)} | خروج ${formatHistoricalDate(trade.exitDate)} | ${trade.exitReason} | سود خالص ${IranStockMarketData.formatRial(trade.netProfit)} ریال")
                                             }
                                             append("\n\nمحدودیت‌ها:")
                                             result.assumptions.forEach { append("\n• $it") }
