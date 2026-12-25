@@ -179,6 +179,7 @@ object IranStockPaperAutopilot {
         settings: IranPortfolioAutomationSettings
     ): Pair<Int, Int> {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val professional = TradeMasterProfessionalSettings.load(context)
         val ledger = JSONObject(prefs.getString(LEDGER, "{}") ?: "{}")
         var cash = ledger.optDouble("cash", 0.0)
         val positions = ledger.optJSONArray("positions") ?: JSONArray()
@@ -219,9 +220,9 @@ object IranStockPaperAutopilot {
                 !IranPortfolioAutomationStore.load(context).emergencyStop
             val exit = canManage && (price <= stop || price >= target || bearish)
             if (exit && qty > 0.0 && price > 0.0) {
-                val sellFill = IranPaperExecutionModel.sellFill(price)
+                val sellFill = IranPaperExecutionModel.sellFill(context, price)
                 val grossProceeds = qty * sellFill
-                val sellFee = IranPaperExecutionModel.fee(grossProceeds, IranPaperExecutionModel.SELL_FEE_RATE)
+                val sellFee = IranPaperExecutionModel.fee(grossProceeds, IranPaperExecutionModel.sellFeeRate(context))
                 val netProceeds = (grossProceeds - sellFee).coerceAtLeast(0.0)
                 val entryGross = p.optDouble("entry_gross", entry * qty)
                 val entryFee = p.optDouble("entry_fee", 0.0)
@@ -252,8 +253,8 @@ object IranStockPaperAutopilot {
         }
         for (i in 0 until retained.length()) {
             val p = retained.optJSONObject(i) ?: continue
-            val markedGross = p.optDouble("qty") * IranPaperExecutionModel.sellFill(p.optDouble("last"))
-            val markedFee = IranPaperExecutionModel.fee(markedGross, IranPaperExecutionModel.SELL_FEE_RATE)
+            val markedGross = p.optDouble("qty") * IranPaperExecutionModel.sellFill(context, p.optDouble("last"))
+            val markedFee = IranPaperExecutionModel.fee(markedGross, IranPaperExecutionModel.sellFeeRate(context))
             equity += (markedGross - markedFee).coerceAtLeast(0.0)
         }
         if (ledger.optString("day") != today()) startEquity = equity
@@ -268,12 +269,12 @@ object IranStockPaperAutopilot {
                     tradesToday >= settings.maxDailyTrades ||
                     retained.length() >= settings.maxConcurrentPositions) break
                 val symbol = analysis.snapshot.symbol.uppercase(Locale.ROOT)
-                if (analysis.baseSignal != "BUY" || analysis.score < 70) continue
+                if (analysis.baseSignal != "BUY" || analysis.score < professional.minimumEntryScore) continue
                 if ((0 until retained.length()).any { retained.optJSONObject(it)?.optString("symbol") == symbol }) continue
                 val allow = settings.allowedSymbols.split(',', '،').map { it.trim().uppercase(Locale.ROOT) }
                 if (symbol !in allow) continue
                 val referencePrice = analysis.latestPrice
-                val price = IranPaperExecutionModel.buyFill(referencePrice)
+                val price = IranPaperExecutionModel.buyFill(context, referencePrice)
                 val stop = price * 0.965
                 val target = price * 1.07
                 val sizing = RiskManager.calculate(equity, settings.riskPerTradePercent, price, stop, target)
@@ -284,7 +285,7 @@ object IranStockPaperAutopilot {
                     val p = retained.optJSONObject(idx) ?: return@sumOf 0.0
                     p.optDouble("qty") * p.optDouble("last")
                 }
-                val feeRate = IranPaperExecutionModel.BUY_FEE_RATE
+                val feeRate = IranPaperExecutionModel.buyFeeRate(context)
                 val allocation = minOf(sizing.positionValue, maxBySymbol, maxTotal - used, cash / (1.0 + feeRate))
                 val qty = floor(allocation / (price * (1.0 + feeRate)))
                 if (!qty.isFinite() || qty < 1.0) continue
@@ -330,13 +331,14 @@ object IranStockPaperAutopilot {
         val cash = ledger.optDouble("cash", 0.0)
         val marketValue = (0 until positions.length()).sumOf { i ->
             val p = positions.optJSONObject(i) ?: return@sumOf 0.0
-            val gross = p.optDouble("qty") * IranPaperExecutionModel.sellFill(p.optDouble("last"))
-            (gross - IranPaperExecutionModel.fee(gross, IranPaperExecutionModel.SELL_FEE_RATE)).coerceAtLeast(0.0)
+            val gross = p.optDouble("qty") * IranPaperExecutionModel.sellFill(context, p.optDouble("last"))
+            (gross - IranPaperExecutionModel.fee(gross, IranPaperExecutionModel.sellFeeRate(context))).coerceAtLeast(0.0)
         }
         val pending = ledger.optJSONArray("pending_settlements") ?: JSONArray()
         val pendingValue = (0 until pending.length()).sumOf { i ->
             pending.optJSONObject(i)?.optDouble("net_amount") ?: 0.0
         }
+        val professional = TradeMasterProfessionalSettings.load(context)
         val realized = (0 until history.length()).sumOf { i ->
             history.optJSONObject(i)?.optDouble("pnl") ?: 0.0
         }
@@ -347,8 +349,8 @@ object IranStockPaperAutopilot {
             " ریال\nسود/زیان بسته‌شده پس از هزینه‌ها: " + IranStockMarketData.formatRial(realized) +
             " ریال\nموقعیت‌های باز: " + positions.length() +
             "\nمعاملات بسته‌شده: " + history.length() +
-            "\nهزینه فرضی خرید: " + (IranPaperExecutionModel.BUY_FEE_RATE * 100) +
-            "% | فروش: " + (IranPaperExecutionModel.SELL_FEE_RATE * 100) +
+            "\nهزینه فرضی خرید: " + (IranPaperExecutionModel.buyFeeRate(context) * 100) +
+            "% | فروش: " + (IranPaperExecutionModel.sellFeeRate(context) * 100) +
             "% | لغزش هر سمت: " + (IranPaperExecutionModel.SLIPPAGE_RATE * 100) +
             "%\nتسویه فروش: T+2 روز کاری (بدون تعطیلات رسمی)"
     }
