@@ -71,11 +71,10 @@ object IranStockPaperAutopilot {
                             val remaining = deadlineNanos - System.nanoTime()
                             if (remaining <= 0L) break
                             try {
-                                val result = task.get(
+                                task.get(
                                     minOf(remaining, TimeUnit.SECONDS.toNanos(1)),
                                     TimeUnit.NANOSECONDS
                                 )
-                                if (result != null) collected.add(result)
                                 break
                             } catch (_: java.util.concurrent.TimeoutException) {
                                 // Poll so an emergency stop or scheduler cancellation
@@ -85,6 +84,14 @@ object IranStockPaperAutopilot {
                             }
                         }
                         if (cancelRequested.get() || System.nanoTime() >= deadlineNanos) break
+                        if (task.isDone) {
+                            try {
+                                task.get()?.let { collected.add(it) }
+                            } catch (_: Exception) {
+                                // A failed symbol is skipped; the scan continues within
+                                // the same overall deadline.
+                            }
+                        }
                     }
                 } finally {
                     tasks.forEach { if (!it.isDone) it.cancel(true) }
