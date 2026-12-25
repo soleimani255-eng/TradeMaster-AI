@@ -112,8 +112,9 @@ object IranStockPaperAutopilot {
     private fun analyzeSymbol(symbol: String): IranStockTechnicalAnalysis? {
         return try {
             val matches = await<List<IranStockInstrument>> { IranStockMarketData.searchSymbols(symbol, it) }
+            // Never substitute a similar ticker: a fuzzy fallback could paper-trade
+            // the wrong security when search results contain multiple instruments.
             val instrument = matches.firstOrNull { it.symbol.equals(symbol, true) }
-                ?: matches.firstOrNull()
                 ?: return null
             val quote = await<IranStockQuote> { IranStockMarketData.fetchQuote(instrument.insCode, it) }
             val candles = await<List<IranStockCandle>>(40) {
