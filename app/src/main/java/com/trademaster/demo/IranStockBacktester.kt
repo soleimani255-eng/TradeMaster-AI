@@ -109,7 +109,16 @@ object IranStockBacktester {
             val entryPrice = entryCandle.open * (1.0 + slip)
             val stopPrice = entryPrice * (1.0 - stopLossPercent / 100.0)
             val targetPrice = entryPrice * (1.0 + takeProfitPercent / 100.0)
-            val riskPerShare = entryPrice - stopPrice
+            // Position sizing uses the full estimated loss at the stop, including
+            // buy/sell fees and adverse slippage on both sides.
+            val stopFillPrice = stopPrice * (1.0 - slip)
+            val entryCostPerShare = entryPrice * (1.0 + buyFeeRate)
+            val stopProceedsPerShare = stopFillPrice * (1.0 - sellFeeRate)
+            val riskPerShare = entryCostPerShare - stopProceedsPerShare
+            if (!riskPerShare.isFinite() || riskPerShare <= 0.0) {
+                index++
+                continue
+            }
             val riskBudget = cash * riskPercent / 100.0
             val riskSizedShares = (riskBudget / riskPerShare).toLong()
             val cashAffordableShares = (cash / (entryPrice * (1.0 + buyFeeRate))).toLong()
