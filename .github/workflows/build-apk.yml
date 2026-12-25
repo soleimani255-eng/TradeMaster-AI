@@ -464,6 +464,37 @@ jobs:
           grep -q "firebase-appcheck-debug" "$APP_GRADLE"
           grep -q "APP_CHECK_DEBUG_PROVIDER" "$APP_GRADLE"
 
+      - name: Run deterministic Kotlin unit tests
+        run: |
+          set -e
+          cd "$PROJECT_DIR"
+
+          TEST_SOURCE_DIR="$GITHUB_WORKSPACE/app/src/test/java"
+          TEST_TARGET_DIR="$PROJECT_DIR/app/src/test/java"
+
+          if [ ! -d "$TEST_SOURCE_DIR" ]; then
+            echo "ERROR: Repository unit-test sources are missing"
+            exit 1
+          fi
+
+          mkdir -p "$TEST_TARGET_DIR"
+          cp -R "$TEST_SOURCE_DIR/." "$TEST_TARGET_DIR/"
+
+          cat >> app/build.gradle <<'EOF'
+
+          dependencies {
+              testImplementation "junit:junit:4.13.2"
+          }
+          EOF
+
+          gradle \
+            --no-daemon \
+            --init-script "$RUNNER_TEMP/trademaster-init.gradle" \
+            testDebugUnitTest \
+            --stacktrace
+
+          echo "Deterministic Kotlin unit tests passed."
+
       - name: Build APK with automatic retry
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
