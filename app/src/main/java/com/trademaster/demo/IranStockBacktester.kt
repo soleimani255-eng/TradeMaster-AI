@@ -65,7 +65,9 @@ object IranStockBacktester {
             maxHoldingSessions !in 1..120
         ) return null
 
-        val candles = sourceCandles.distinctBy { it.date }.sortedBy { it.date }
+        // Duplicate sessions make ordering and walk-forward boundaries ambiguous; reject them.
+        if (sourceCandles.map { it.date }.toSet().size != sourceCandles.size) return null
+        val candles = sourceCandles.sortedBy { it.date }
         if (candles.size < 100 || candles.any {
                 it.date.length != 8 || !it.date.all(Char::isDigit) ||
                     listOf(it.open, it.high, it.low, it.close, it.volume).any { v -> !v.isFinite() } ||
@@ -163,6 +165,16 @@ object IranStockBacktester {
                     reason = "تغییر سیگنال"
                     break
                 }
+                // Mark the open position to conservative net liquidation value each session.
+                // This captures intra-trade drawdown rather than measuring it only at exits.
+                val markedExit = candle.close * (1.0 - slip)
+                val markedProceeds = markedExit * quantity * (1.0 - sellFeeRate)
+                val markedEquity = cash + markedProceeds - debit
+                peakEquity = max(peakEquity, markedEquity)
+                val markedDrawdown = if (peakEquity > 0.0) {
+                    (peakEquity - markedEquity) / peakEquity * 100.0
+                } else 0.0
+                maxDrawdown = max(maxDrawdown, markedDrawdown)
             }
             if (exitIndex < 0) {
                 exitIndex = lastExitIndex
