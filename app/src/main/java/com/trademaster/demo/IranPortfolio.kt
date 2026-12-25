@@ -45,6 +45,10 @@ data class IranPortfolioSummary(
     val totalAssets: Double,
     val realizedPnl: Double,
     val unrealizedPnl: Double,
+    val totalFees: Double,
+    val netContributions: Double,
+    val totalPnl: Double,
+    val returnPercent: Double?,
     val holdings: List<IranPortfolioHolding>
 )
 
@@ -192,10 +196,19 @@ object IranPortfolioManager {
         val positions = linkedMapOf<String, Pair<IranAssetType, Position>>()
         var cash = 0.0
         var realized = 0.0
+        var totalFees = 0.0
+        var netContributions = 0.0
         for (tx in transactions.sortedBy { it.timestamp }) {
+            totalFees += tx.fee
             when (tx.action) {
-                IranPortfolioAction.DEPOSIT -> cash += tx.price - tx.fee
-                IranPortfolioAction.WITHDRAW -> cash -= tx.price + tx.fee
+                IranPortfolioAction.DEPOSIT -> {
+                    cash += tx.price - tx.fee
+                    netContributions += tx.price - tx.fee
+                }
+                IranPortfolioAction.WITHDRAW -> {
+                    cash -= tx.price + tx.fee
+                    netContributions -= tx.price + tx.fee
+                }
                 IranPortfolioAction.BUY -> {
                     val type = tx.assetType ?: continue
                     val key = "${type.name}:${tx.symbol}"
@@ -234,7 +247,22 @@ object IranPortfolioManager {
             marketValue += holding.marketValue
             unrealized += holding.unrealizedPnl
         }
-        return IranPortfolioSummary(cash, marketValue, cash + marketValue, realized, unrealized, result)
+        val totalAssets = cash + marketValue
+        val totalPnl = realized + unrealized
+        val returnPercent = if (netContributions > 0.0 && netContributions.isFinite() && totalPnl.isFinite())
+            (totalPnl / netContributions) * 100.0 else null
+        return IranPortfolioSummary(
+            cash = cash,
+            holdingsValue = marketValue,
+            totalAssets = totalAssets,
+            realizedPnl = realized,
+            unrealizedPnl = unrealized,
+            totalFees = totalFees,
+            netContributions = netContributions,
+            totalPnl = totalPnl,
+            returnPercent = returnPercent,
+            holdings = result
+        )
     }
 }
 
@@ -271,8 +299,11 @@ class IranPortfolioScreen(
             if (IranDateFormatter.toggleCalendar(context)) show()
             else AlertDialog.Builder(context).setMessage("ذخیره تنظیم تقویم انجام نشد.").setPositiveButton("باشه", null).show()
         }
-        addText("وجه نقد: ${IranStockMarketData.formatRial(summary.cash)} ریال\nارزش روز دارایی‌ها: ${IranStockMarketData.formatRial(summary.holdingsValue)} ریال\nارزش کل پرتفوی: ${IranStockMarketData.formatRial(summary.totalAssets)} ریال\nسود/زیان تحقق‌یافته: ${IranStockMarketData.formatRial(summary.realizedPnl)} ریال\nسود/زیان تحقق‌نیافته: ${IranStockMarketData.formatRial(summary.unrealizedPnl)} ریال")
-        ReportCopy.addCopyButton(context, root, { "خلاصه پرتفوی\n" + "وجه نقد: ${IranStockMarketData.formatRial(summary.cash)} ریال\nارزش روز دارایی‌ها: ${IranStockMarketData.formatRial(summary.holdingsValue)} ریال\nارزش کل پرتفوی: ${IranStockMarketData.formatRial(summary.totalAssets)} ریال\nسود/زیان تحقق‌یافته: ${IranStockMarketData.formatRial(summary.realizedPnl)} ریال\nسود/زیان تحقق‌نیافته: ${IranStockMarketData.formatRial(summary.unrealizedPnl)} ریال" })
+        val returnText = summary.returnPercent?.let { String.format(Locale.US, "%.2f%%", it) } ?: "قابل محاسبه نیست"
+        val performanceText = "وجه نقد: ${IranStockMarketData.formatRial(summary.cash)} ریال\nارزش روز دارایی‌ها: ${IranStockMarketData.formatRial(summary.holdingsValue)} ریال\nارزش کل پرتفوی: ${IranStockMarketData.formatRial(summary.totalAssets)} ریال\nسود/زیان تحقق‌یافته: ${IranStockMarketData.formatRial(summary.realizedPnl)} ریال\nسود/زیان تحقق‌نیافته: ${IranStockMarketData.formatRial(summary.unrealizedPnl)} ریال\nسود/زیان کل: ${IranStockMarketData.formatRial(summary.totalPnl)} ریال\nمجموع کارمزدهای ثبت‌شده: ${IranStockMarketData.formatRial(summary.totalFees)} ریال\nخالص سرمایه واردشده: ${IranStockMarketData.formatRial(summary.netContributions)} ریال\nبازده تقریبی نسبت به خالص سرمایه واردشده: $returnText"
+        addText(performanceText)
+        addText("بازده بالا یک شاخص ساده بر پایه خالص واریزی‌هاست؛ بازده زمان‌وزن یا محاسبه رسمی عملکرد سرمایه‌گذاری نیست.", 11f)
+        ReportCopy.addCopyButton(context, root, { "خلاصه پرتفوی\n$performanceText" })
         addText("دارایی‌ها", 18f, true)
         val imported = (context as? android.app.Activity)?.let { MofidPortfolioImport.savedPositions(it) }.orEmpty()
         if (imported.isNotEmpty()) {
