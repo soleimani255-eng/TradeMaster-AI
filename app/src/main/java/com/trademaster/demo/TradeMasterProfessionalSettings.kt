@@ -89,7 +89,7 @@ class TradeMasterProfessionalSettingsScreen(
         addText("حساسیت ورود به معامله", 16f, true)
         val score = field("حداقل امتیاز سیگنال برای ورود (۵۰ تا ۹۵)", current.minimumEntryScore.toString(), false)
         addText("تقویم نمایش تاریخ", 16f, true)
-        addText("وضعیت فعلی: \${IranDateFormatter.calendarLabel(activity)}")
+        addText("وضعیت فعلی: " + IranDateFormatter.calendarLabel(activity))
         button("تغییر تقویم شمسی / میلادی") {
             if (IranDateFormatter.toggleCalendar(activity)) onRefresh()
             else Toast.makeText(activity, "تغییر تقویم ذخیره نشد.", Toast.LENGTH_LONG).show()
