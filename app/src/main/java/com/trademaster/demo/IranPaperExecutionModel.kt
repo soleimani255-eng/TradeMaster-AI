@@ -1,5 +1,6 @@
 package com.trademaster.demo
 
+import android.content.Context
 import java.util.Calendar
 import java.util.Date
 import java.util.TimeZone
@@ -9,17 +10,18 @@ import java.util.TimeZone
  * not a statement of the exchange's current official tariff.
  */
 object IranPaperExecutionModel {
-    const val BUY_FEE_RATE = 0.003712
-    const val SELL_FEE_RATE = 0.0088
-    const val SLIPPAGE_RATE = 0.0015
     private const val SETTLEMENT_BUSINESS_DAYS = 2
     private val iranZone: TimeZone get() = TimeZone.getTimeZone("Asia/Tehran")
 
-    fun buyFill(referencePrice: Double): Double =
-        referencePrice * (1.0 + SLIPPAGE_RATE)
+    fun buyFeeRate(context: Context): Double = TradeMasterProfessionalSettings.buyFeeRate(context as android.app.Activity)
+    fun sellFeeRate(context: Context): Double = TradeMasterProfessionalSettings.sellFeeRate(context as android.app.Activity)
+    fun slippageRate(context: Context): Double = TradeMasterProfessionalSettings.slippageRate(context as android.app.Activity)
 
-    fun sellFill(referencePrice: Double): Double =
-        referencePrice * (1.0 - SLIPPAGE_RATE)
+    fun buyFill(context: Context, referencePrice: Double): Double =
+        referencePrice * (1.0 + slippageRate(context))
+
+    fun sellFill(context: Context, referencePrice: Double): Double =
+        referencePrice * (1.0 - slippageRate(context))
 
     fun fee(grossValue: Double, rate: Double): Double =
         if (grossValue.isFinite() && grossValue > 0.0 && rate.isFinite() && rate >= 0.0)
