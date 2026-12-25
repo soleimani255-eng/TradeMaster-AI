@@ -1,5 +1,6 @@
 package com.trademaster.demo
 import android.app.Activity
+import android.content.Context
 import android.graphics.Typeface
 import android.text.InputType
 import android.view.Gravity
@@ -19,8 +20,8 @@ data class TradeMasterProfessionalPreferences(
 
 object TradeMasterProfessionalSettings {
     private const val PREFS = "trademaster_professional_settings"
-    fun load(activity: Activity): TradeMasterProfessionalPreferences {
-        val p = activity.getSharedPreferences(PREFS, Activity.MODE_PRIVATE)
+    fun load(activity: Context): TradeMasterProfessionalPreferences {
+        val p = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         return TradeMasterProfessionalPreferences(
             p.getFloat("buy_fee_percent", 0.3712f).toDouble(),
             p.getFloat("sell_fee_percent", 0.88f).toDouble(),
@@ -28,21 +29,21 @@ object TradeMasterProfessionalSettings {
             p.getInt("minimum_entry_score", 70)
         )
     }
-    fun save(activity: Activity, buyFeePercent: Double, sellFeePercent: Double,
+    fun save(activity: Context, buyFeePercent: Double, sellFeePercent: Double,
              slippagePercent: Double, minimumEntryScore: Int): String? {
         if (!buyFeePercent.isFinite() || buyFeePercent !in 0.0..2.0) return "کارمزد خرید باید بین صفر تا ۲ درصد باشد."
         if (!sellFeePercent.isFinite() || sellFeePercent !in 0.0..3.0) return "کارمزد فروش باید بین صفر تا ۳ درصد باشد."
         if (!slippagePercent.isFinite() || slippagePercent !in 0.0..2.0) return "لغزش قیمت باید بین صفر تا ۲ درصد باشد."
         if (minimumEntryScore !in 50..95) return "حداقل امتیاز ورود باید بین ۵۰ تا ۹۵ باشد."
-        val saved = activity.getSharedPreferences(PREFS, Activity.MODE_PRIVATE).edit()
+        val saved = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putFloat("buy_fee_percent", buyFeePercent.toFloat())
             .putFloat("sell_fee_percent", sellFeePercent.toFloat())
             .putFloat("slippage_percent", slippagePercent.toFloat())
             .putInt("minimum_entry_score", minimumEntryScore).commit()
         return if (saved) null else "ذخیره تنظیمات حرفه‌ای انجام نشد."
     }
-    fun reset(activity: Activity): Boolean =
-        activity.getSharedPreferences(PREFS, Activity.MODE_PRIVATE).edit().clear().commit()
+    fun reset(activity: Context): Boolean =
+        activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().commit()
     fun buyFeeRate(activity: Activity) = load(activity).buyFeePercent / 100.0
     fun sellFeeRate(activity: Activity) = load(activity).sellFeePercent / 100.0
     fun slippageRate(activity: Activity) = load(activity).slippagePercent / 100.0
