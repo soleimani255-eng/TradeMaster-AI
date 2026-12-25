@@ -304,16 +304,25 @@ object IranStockPaperAutopilot {
                 val price = IranPaperExecutionModel.buyFill(context, referencePrice)
                 val stop = price * 0.965
                 val target = price * 1.07
-                val sizing = RiskManager.calculate(equity, settings.riskPerTradePercent, price, stop, target)
-                    ?: continue
+                val feeRate = IranPaperExecutionModel.buyFeeRate(context)
+                val riskSizing = IranBacktestMath.sizePosition(
+                    cash = equity,
+                    riskPercent = settings.riskPerTradePercent,
+                    entryPrice = price,
+                    stopPrice = stop,
+                    buyFeeRate = feeRate,
+                    sellFeeRate = IranPaperExecutionModel.sellFeeRate(context),
+                    slippageRatePerSide = IranPaperExecutionModel.slippageRate(context)
+                ) ?: continue
+                val riskSizedValue = riskSizing.quantity * price
+                if (!riskSizedValue.isFinite() || riskSizedValue <= 0.0) continue
                 val maxBySymbol = equity * settings.maxSingleSymbolPercent / 100.0
                 val maxTotal = equity * settings.maxCapitalUsagePercent / 100.0
                 val used = (0 until retained.length()).sumOf { idx ->
                     val p = retained.optJSONObject(idx) ?: return@sumOf 0.0
                     p.optDouble("qty") * p.optDouble("last")
                 }
-                val feeRate = IranPaperExecutionModel.buyFeeRate(context)
-                val allocation = minOf(sizing.positionValue, maxBySymbol, maxTotal - used, cash / (1.0 + feeRate))
+                val allocation = minOf(riskSizedValue, maxBySymbol, maxTotal - used, cash / (1.0 + feeRate))
                 val qty = floor(allocation / (price * (1.0 + feeRate)))
                 if (!qty.isFinite() || qty < 1.0) continue
                 val value = qty * price
