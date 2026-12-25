@@ -22,6 +22,20 @@ class IranStockScreen(
 
     private fun dp(value: Int) = (value * activity.resources.displayMetrics.density).toInt()
 
+    private fun formatHistoricalDate(value: String): String {
+        if (!value.matches(Regex("[0-9]{8}"))) return value
+        return try {
+            val parser = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).apply {
+                isLenient = false
+                timeZone = java.util.TimeZone.getTimeZone("Asia/Tehran")
+            }
+            val position = java.text.ParsePosition(0)
+            val date = parser.parse(value, position)
+            if (date == null || position.index != value.length) value
+            else IranDateFormatter.format(activity, date.time, includeTime = false)
+        } catch (_: Exception) { value }
+    }
+
     fun show() {
         container.removeAllViews()
         addText("بازار بورس ایران", 21f, true)
@@ -122,7 +136,7 @@ class IranStockScreen(
                         color = TradeMasterTheme.warningText(activity))
                 } else {
                     addTextTo(resultArea, "تاریخچه معتبر دریافت‌شده: ${candles.size} روز معاملاتی", 14f, true)
-                    addTextTo(resultArea, "آخرین تاریخ ثبت‌شده: ${candles.last().date}", 13f)
+                    addTextTo(resultArea, "آخرین تاریخ ثبت‌شده: ${formatHistoricalDate(candles.last().date)}", 13f)
                     addTextTo(resultArea, "قیمت پایانی آخرین روز در تاریخچه: ${IranStockMarketData.formatRial(candles.last().close)} ریال", 13f)
                     resultArea?.let { area ->
                         TradeMasterHelp.add(
@@ -238,7 +252,7 @@ class IranStockScreen(
                                     initialCapital = capital,
                                     buyFeePercent = settings.buyFeePercent,
                                     sellFeePercent = settings.sellFeePercent,
-                                    slippagePercentPerSide = settings.slippagePercentPerSide,
+                                    slippagePercentPerSide = settings.slippagePercent,
                                     minimumEntryScore = settings.minimumEntryScore
                                 )
                                 activity.runOnUiThread {
