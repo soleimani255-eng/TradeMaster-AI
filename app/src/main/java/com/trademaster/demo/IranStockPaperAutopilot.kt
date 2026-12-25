@@ -60,11 +60,41 @@ object IranStockPaperAutopilot {
                         analyzeSymbol(symbol)
                     }
                 }
-                val analyses = tasks.mapNotNull { task ->
-                    try { task.get(75, TimeUnit.SECONDS) } catch (_: Exception) { null }
+                // Bound the entire scan, not each Future independently. The previous
+                // per-task timeout could add up across many symbols and leave a cycle
+                // running for several minutes.
+                val deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(120)
+                val collected = ArrayList<IranStockTechnicalAnalysis>()
+                try {
+                    for (task in tasks) {
+                        while (!task.isDone && !cancelRequested.get()) {
+                            val remaining = deadlineNanos - System.nanoTime()
+                            if (remaining <= 0L) break
+                            try {
+                                val result = task.get(
+                                    minOf(remaining, TimeUnit.SECONDS.toNanos(1)),
+                                    TimeUnit.NANOSECONDS
+                                )
+                                if (result != null) collected.add(result)
+                                break
+                            } catch (_: java.util.concurrent.TimeoutException) {
+                                // Poll so an emergency stop or scheduler cancellation
+                                // is observed promptly.
+                            } catch (_: Exception) {
+                                break
+                            }
+                        }
+                        if (cancelRequested.get() || System.nanoTime() >= deadlineNanos) break
+                    }
+                } finally {
+                    tasks.forEach { if (!it.isDone) it.cancel(true) }
+                    pool.shutdownNow()
                 }
-                pool.shutdownNow()
                 if (cancelRequested.get()) throw IllegalStateException("چرخه پایش توسط سیستم یا کاربر متوقف شد.")
+                if (System.nanoTime() >= deadlineNanos) {
+                    throw IllegalStateException("مهلت ۱۲۰ ثانیه‌ای پایش تمام شد؛ برای جلوگیری از تصمیم‌گیری با بررسی ناقص، هیچ معامله‌ای انجام نشد.")
+                }
+                val analyses = collected
                 if (analyses.isEmpty()) {
                     throw IllegalStateException("برای هیچ‌یک از نمادها داده تازه و معتبر دریافت نشد.")
                 }
