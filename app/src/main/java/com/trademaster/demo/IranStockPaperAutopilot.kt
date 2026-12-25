@@ -378,6 +378,37 @@ object IranStockPaperAutopilot {
             "\nهزینه فرضی خرید: " + (IranPaperExecutionModel.buyFeeRate(context) * 100) +
             "% | فروش: " + (IranPaperExecutionModel.sellFeeRate(context) * 100) +
             "% | لغزش هر سمت: " + (IranPaperExecutionModel.slippageRate(context) * 100) +
-            "%\nتسویه فروش: T+2 روز کاری (بدون تعطیلات رسمی)"
+            "%\nتسویه فروش: T+2 روز کاری (بدون تعطیلات رسمی)" +
+            buildString {
+                if (positions.length() > 0) {
+                    append("\n\nموقعیت‌های باز:")
+                    for (i in 0 until positions.length()) {
+                        val p = positions.optJSONObject(i) ?: continue
+                        append("\n${p.optString("symbol")} | تعداد ${p.optDouble("qty")} | ورود ")
+                        append(IranDateFormatter.format(context, p.optLong("opened_at"), false))
+                    }
+                }
+                if (pending.length() > 0) {
+                    append("\n\nمطالبات در انتظار تسویه:")
+                    for (i in 0 until pending.length()) {
+                        val item = pending.optJSONObject(i) ?: continue
+                        append("\n${item.optString("symbol")} | ")
+                        append(IranStockMarketData.formatRial(item.optDouble("net_amount")))
+                        append(" ریال | موعد ")
+                        append(IranDateFormatter.format(context, item.optLong("settles_at"), false))
+                    }
+                }
+                if (history.length() > 0) {
+                    append("\n\n۱۰ معامله بسته‌شده اخیر:")
+                    val first = maxOf(0, history.length() - 10)
+                    for (i in history.length() - 1 downTo first) {
+                        val item = history.optJSONObject(i) ?: continue
+                        append("\n${item.optString("symbol")} | سود/زیان ")
+                        append(IranStockMarketData.formatRial(item.optDouble("pnl")))
+                        append(" ریال | تاریخ ")
+                        append(IranDateFormatter.format(context, item.optLong("closed_at"), false))
+                    }
+                }
+            }
     }
 }
