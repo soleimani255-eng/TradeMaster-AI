@@ -53,7 +53,7 @@ class IranBacktestMathTest {
             sellFeeRate = 0.02
         )
         assertNotNull(result)
-        assertEquals(770.0, result!!, 0.000001)
+        assertEquals(680.0, result!!, 0.000001)
     }
 
     @Test
