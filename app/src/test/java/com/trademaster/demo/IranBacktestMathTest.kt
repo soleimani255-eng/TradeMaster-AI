@@ -1,0 +1,92 @@
+package com.trademaster.demo
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class IranBacktestMathTest {
+    @Test
+    fun positionSizingKeepsModeledStopLossWithinRiskBudget() {
+        val cash = 100_000_000.0
+        val riskPercent = 1.0
+        val result = IranBacktestMath.sizePosition(
+            cash = cash,
+            riskPercent = riskPercent,
+            entryPrice = 1_000.0,
+            stopPrice = 965.0,
+            buyFeeRate = 0.003712,
+            sellFeeRate = 0.0088,
+            slippageRatePerSide = 0.0015
+        )
+        assertNotNull(result)
+        val sizing = result!!
+        val modeledLoss = sizing.quantity * sizing.estimatedLossPerShareAtStop
+        assertTrue("modeled loss must not exceed the risk budget", modeledLoss <= cash * riskPercent / 100.0)
+        assertTrue(sizing.quantity > 0L)
+    }
+
+    @Test
+    fun positionSizingNeverExceedsCashIncludingEntryFee() {
+        val cash = 10_000.0
+        val result = IranBacktestMath.sizePosition(
+            cash = cash,
+            riskPercent = 5.0,
+            entryPrice = 9_000.0,
+            stopPrice = 8_000.0,
+            buyFeeRate = 0.01,
+            sellFeeRate = 0.01,
+            slippageRatePerSide = 0.0
+        )
+        assertNotNull(result)
+        assertTrue(result!!.quantity * 9_000.0 * 1.01 <= cash)
+    }
+
+    @Test
+    fun netProfitIncludesBothSidesFees() {
+        val result = IranBacktestMath.netProfit(
+            quantity = 100L,
+            entryPrice = 100.0,
+            exitPrice = 110.0,
+            buyFeeRate = 0.01,
+            sellFeeRate = 0.02
+        )
+        assertNotNull(result)
+        assertEquals(770.0, result!!, 0.000001)
+    }
+
+    @Test
+    fun losingTradeProducesNegativeNetProfit() {
+        val result = IranBacktestMath.netProfit(
+            quantity = 10L,
+            entryPrice = 100.0,
+            exitPrice = 90.0,
+            buyFeeRate = 0.0,
+            sellFeeRate = 0.0
+        )
+        assertNotNull(result)
+        assertTrue(result!! < 0.0)
+    }
+
+    @Test
+    fun drawdownIsMeasuredFromPeakEquity() {
+        assertEquals(20.0, IranBacktestMath.drawdownPercent(100.0, 80.0)!!, 0.000001)
+        assertEquals(0.0, IranBacktestMath.drawdownPercent(100.0, 110.0)!!, 0.000001)
+    }
+
+    @Test
+    fun invalidFinancialInputsAreRejected() {
+        assertNull(IranBacktestMath.sizePosition(
+            cash = 100.0,
+            riskPercent = 1.0,
+            entryPrice = 100.0,
+            stopPrice = 101.0,
+            buyFeeRate = 0.0,
+            sellFeeRate = 0.0,
+            slippageRatePerSide = 0.0
+        ))
+        assertNull(IranBacktestMath.netProfit(0L, 100.0, 110.0, 0.0, 0.0))
+        assertNull(IranBacktestMath.drawdownPercent(0.0, 10.0))
+    }
+}
