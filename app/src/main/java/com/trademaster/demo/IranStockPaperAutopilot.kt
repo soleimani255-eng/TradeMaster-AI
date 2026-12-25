@@ -57,7 +57,7 @@ object IranStockPaperAutopilot {
                 val pool = Executors.newFixedThreadPool(4)
                 val completion = java.util.concurrent.ExecutorCompletionService<IranStockTechnicalAnalysis?>(pool)
                 symbols.forEach { symbol ->
-                    completion.submit<IranStockTechnicalAnalysis?> { analyzeSymbol(symbol) }
+                    completion.submit(java.util.concurrent.Callable<IranStockTechnicalAnalysis?> { analyzeSymbol(symbol) })
                 }
                 // Collect in completion order under one global deadline. This avoids
                 // waiting behind one slow symbol while other symbols have finished.
