@@ -186,9 +186,14 @@ class IranPortfolioAutomationScreen(
         )
         addText("سفارش واقعی کارگزاری: غیرفعال", 12f, false, TradeMasterTheme.warningText(activity))
 
+        val cashAllocation = if (summary.totalAssets > 0.0 && summary.totalAssets.isFinite())
+            summary.cash / summary.totalAssets * 100.0 else 0.0
+        val returnText = summary.returnPercent?.let { String.format(Locale.US, "%.2f%%", it) } ?: "—"
         addText(
             "ارزش پرتفوی: ${IranStockMarketData.formatRial(summary.totalAssets)} ریال\n" +
-                "نقد: ${IranStockMarketData.formatRial(summary.cash)}  |  نمادها: ${holdings.size}  |  واردشده از مفید: ${imported.size}",
+                "سود/زیان کل: ${IranStockMarketData.formatRial(summary.totalPnl)} ریال | بازده ساده: $returnText\n" +
+                "نقد: ${IranStockMarketData.formatRial(summary.cash)} (${String.format(Locale.US, "%.1f", cashAllocation)}٪)  |  " +
+                "نمادها: ${holdings.size}  |  واردشده از مفید: ${imported.size}",
             13f
         )
         addButton("مشاهده پرتفوی") { onOpenPortfolio() }
