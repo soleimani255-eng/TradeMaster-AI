@@ -205,6 +205,73 @@ class IranStockScreen(
                         }
                         resultArea?.addView(aiButton, matchWrap())
                     }
+
+                    addTextTo(resultArea, "========== بک‌تست تاریخی ==========", 16f, true)
+                    addTextTo(resultArea,
+                        "شبیه‌سازی فقط برای بررسی گذشته است و تضمینی برای عملکرد آینده نیست. کارمزد و لغزش قیمت از تنظیمات حرفه‌ای خوانده می‌شوند.",
+                        12f, color = TradeMasterTheme.warningText(activity))
+                    val capitalInput = EditText(activity).apply {
+                        hint = "سرمایه اولیه به ریال"
+                        setSingleLine(true)
+                        inputType = android.text.InputType.TYPE_CLASS_NUMBER
+                        setText("100000000")
+                        TradeMasterTheme.styleInput(activity, this)
+                    }
+                    resultArea?.addView(capitalInput, matchWrap())
+                    val backtestButton = Button(activity).apply {
+                        text = "اجرای بک‌تست روی تاریخچه دریافتی"
+                        TradeMasterTheme.styleButton(activity, this)
+                        setOnClickListener {
+                            val capital = capitalInput.text.toString().trim().toDoubleOrNull()
+                            if (capital == null || capital <= 0.0) {
+                                addTextTo(resultArea, "سرمایه اولیه معتبر وارد کنید.", 13f,
+                                    color = TradeMasterTheme.danger(activity))
+                                return@setOnClickListener
+                            }
+                            isEnabled = false
+                            addTextTo(resultArea, "بک‌تست در حال اجراست؛ لطفاً صفحه را باز نگه دارید...", 13f)
+                            Thread({
+                                val settings = TradeMasterProfessionalSettings.load(activity)
+                                val result = IranStockBacktester.run(
+                                    instrument = instrument,
+                                    sourceCandles = candles,
+                                    initialCapital = capital,
+                                    buyFeePercent = settings.buyFeePercent,
+                                    sellFeePercent = settings.sellFeePercent,
+                                    slippagePercentPerSide = settings.slippagePercentPerSide,
+                                    minimumEntryScore = settings.minimumEntryScore
+                                )
+                                activity.runOnUiThread {
+                                    isEnabled = true
+                                    if (result == null) {
+                                        addTextTo(resultArea, "بک‌تست اجرا نشد؛ داده یا پارامترهای ورودی معتبر نیستند.", 13f,
+                                            color = TradeMasterTheme.warningText(activity))
+                                    } else {
+                                        val report = buildString {
+                                            append("سرمایه نهایی: ${IranStockMarketData.formatRial(result.finalCapital)} ریال")
+                                            append("\nسود/زیان خالص: ${IranStockMarketData.formatRial(result.netProfit)} ریال")
+                                            append("\nبازده: ${String.format(java.util.Locale.US, "%.2f", result.returnPercent)}٪")
+                                            append("\nتعداد معاملات: ${result.totalTrades} | برد: ${result.winningTrades} | باخت: ${result.losingTrades}")
+                                            append("\nنرخ برد: ${String.format(java.util.Locale.US, "%.1f", result.winRatePercent)}٪")
+                                            append("\nProfit Factor: ${result.profitFactor?.let { String.format(java.util.Locale.US, "%.2f", it) } ?: "قابل محاسبه نیست"}")
+                                            append("\nحداکثر افت سرمایه: ${String.format(java.util.Locale.US, "%.2f", result.maxDrawdownPercent)}٪")
+                                            append("\n\nمعاملات اخیر:")
+                                            result.trades.takeLast(5).forEach { trade ->
+                                                append("\n${trade.signalDate} | ورود ${trade.entryDate} | خروج ${trade.exitDate} | ${trade.exitReason} | سود خالص ${IranStockMarketData.formatRial(trade.netProfit)} ریال")
+                                            }
+                                            append("\n\nمحدودیت‌ها:")
+                                            result.assumptions.forEach { append("\n• $it") }
+                                            append("\n\nاین نتیجه بک‌تست تاریخی است، نه توصیه خرید یا تضمین سود.")
+                                        }
+                                        addTextTo(resultArea, report, 13f)
+                                        ReportCopy.addCopyButton(activity, resultArea ?: return@runOnUiThread,
+                                            { report }, "کپی گزارش بک‌تست")
+                                    }
+                                }
+                            }, "IranStock-Backtest").start()
+                        }
+                    }
+                    resultArea?.addView(backtestButton, matchWrap())
                 }
                 statusView?.text = "اطلاعات ${instrument.symbol} دریافت شد."
             }
