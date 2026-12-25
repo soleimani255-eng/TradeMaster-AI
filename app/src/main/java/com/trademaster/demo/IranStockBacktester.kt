@@ -126,24 +126,20 @@ object IranStockBacktester {
             val entryPrice = entryCandle.open * (1.0 + slip)
             val stopPrice = entryPrice * (1.0 - stopLossPercent / 100.0)
             val targetPrice = entryPrice * (1.0 + takeProfitPercent / 100.0)
-            // Position sizing uses the full estimated loss at the stop, including
-            // buy/sell fees and adverse slippage on both sides.
-            val stopFillPrice = stopPrice * (1.0 - slip)
-            val entryCostPerShare = entryPrice * (1.0 + buyFeeRate)
-            val stopProceedsPerShare = stopFillPrice * (1.0 - sellFeeRate)
-            val riskPerShare = entryCostPerShare - stopProceedsPerShare
-            if (!riskPerShare.isFinite() || riskPerShare <= 0.0) {
+            val sizing = IranBacktestMath.sizePosition(
+                cash = cash,
+                riskPercent = riskPercent,
+                entryPrice = entryPrice,
+                stopPrice = stopPrice,
+                buyFeeRate = buyFeeRate,
+                sellFeeRate = sellFeeRate,
+                slippageRatePerSide = slip
+            )
+            if (sizing == null) {
                 index++
                 continue
             }
-            val riskBudget = cash * riskPercent / 100.0
-            val riskSizedShares = (riskBudget / riskPerShare).toLong()
-            val cashAffordableShares = (cash / (entryPrice * (1.0 + buyFeeRate))).toLong()
-            val quantity = min(riskSizedShares, cashAffordableShares)
-            if (quantity <= 0L) {
-                index++
-                continue
-            }
+            val quantity = sizing.quantity
             val entryGross = entryPrice * quantity
             val entryFee = entryGross * buyFeeRate
             val debit = entryGross + entryFee
@@ -194,12 +190,13 @@ object IranStockBacktester {
                 // Mark the open position to conservative net liquidation value each session.
                 // This captures intra-trade drawdown rather than measuring it only at exits.
                 val markedExit = candle.close * (1.0 - slip)
-                val markedProceeds = markedExit * quantity * (1.0 - sellFeeRate)
-                val markedEquity = cash + markedProceeds - debit
+                val markedNetProfit = IranBacktestMath.netProfit(
+                    quantity, entryPrice, markedExit, buyFeeRate, sellFeeRate
+                ) ?: return null
+                val markedEquity = cash + markedNetProfit
                 peakEquity = max(peakEquity, markedEquity)
-                val markedDrawdown = if (peakEquity > 0.0) {
-                    (peakEquity - markedEquity) / peakEquity * 100.0
-                } else 0.0
+                val markedDrawdown = IranBacktestMath.drawdownPercent(peakEquity, markedEquity)
+                    ?: return null
                 maxDrawdown = max(maxDrawdown, markedDrawdown)
             }
             if (exitIndex < 0) {
@@ -211,7 +208,9 @@ object IranStockBacktester {
             val exitGross = exitPrice * quantity
             val exitFee = exitGross * sellFeeRate
             val proceeds = exitGross - exitFee
-            val netProfit = proceeds - debit
+            val netProfit = IranBacktestMath.netProfit(
+                quantity, entryPrice, exitPrice, buyFeeRate, sellFeeRate
+            ) ?: return null
             if (!listOf(entryPrice, exitPrice, entryFee, exitFee, netProfit).all { it.isFinite() }) return null
             cash += netProfit
             if (cash < 0.0) cash = 0.0
