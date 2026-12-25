@@ -52,7 +52,11 @@ object TradeMasterProfessionalSettings {
 class TradeMasterProfessionalSettingsScreen(
     private val activity: Activity,
     private val root: LinearLayout,
-    private val onRefresh: () -> Unit
+    private val onRefresh: () -> Unit,
+    private val onOpenRisk: () -> Unit,
+    private val onOpenAi: () -> Unit,
+    private val onOpenNotifications: () -> Unit,
+    private val onOpenAppearance: () -> Unit
 ) {
     private fun dp(value: Int) = (value * activity.resources.displayMetrics.density).toInt()
     private fun addText(text: String, size: Float = 14f, bold: Boolean = false) {
@@ -108,6 +112,11 @@ class TradeMasterProfessionalSettingsScreen(
                 onRefresh()
             } else Toast.makeText(activity, result, Toast.LENGTH_LONG).show()
         }
+        addText("دسترسی سریع به سایر تنظیمات", 16f, true)
+        button("مدیریت ریسک و محدودیت سرمایه", onOpenRisk)
+        button("تنظیمات هوش مصنوعی و سرور", onOpenAi)
+        button("پایش پس‌زمینه و اعلان‌ها", onOpenNotifications)
+        button("ظاهر برنامه و تم", onOpenAppearance)
         button("بازگردانی مقادیر پیش‌فرض") {
             if (TradeMasterProfessionalSettings.reset(activity)) onRefresh()
             else Toast.makeText(activity, "بازگردانی تنظیمات ناموفق بود.", Toast.LENGTH_LONG).show()
