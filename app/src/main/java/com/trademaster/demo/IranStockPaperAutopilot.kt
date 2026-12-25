@@ -55,47 +55,36 @@ object IranStockPaperAutopilot {
         Thread({
             try {
                 val pool = Executors.newFixedThreadPool(4)
-                val tasks = symbols.map { symbol ->
-                    pool.submit<IranStockTechnicalAnalysis?> {
-                        analyzeSymbol(symbol)
-                    }
+                val completion = java.util.concurrent.ExecutorCompletionService<IranStockTechnicalAnalysis?>(pool)
+                symbols.forEach { symbol ->
+                    completion.submit<IranStockTechnicalAnalysis?> { analyzeSymbol(symbol) }
                 }
-                // Bound the entire scan, not each Future independently. The previous
-                // per-task timeout could add up across many symbols and leave a cycle
-                // running for several minutes.
+                // Collect in completion order under one global deadline. This avoids
+                // waiting behind one slow symbol while other symbols have finished.
                 val deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(120)
                 val collected = ArrayList<IranStockTechnicalAnalysis>()
+                var completedTasks = 0
                 try {
-                    for (task in tasks) {
-                        while (!task.isDone && !cancelRequested.get()) {
-                            val remaining = deadlineNanos - System.nanoTime()
-                            if (remaining <= 0L) break
-                            try {
-                                task.get(
-                                    minOf(remaining, TimeUnit.SECONDS.toNanos(1)),
-                                    TimeUnit.NANOSECONDS
-                                )
-                                break
-                            } catch (_: java.util.concurrent.TimeoutException) {
-                                // Poll so an emergency stop or scheduler cancellation
-                                // is observed promptly.
-                            } catch (_: Exception) {
-                                break
-                            }
-                        }
-                        if (cancelRequested.get() || System.nanoTime() >= deadlineNanos) break
-                        if (task.isDone) {
-                            try {
-                                task.get()?.let { collected.add(it) }
-                            } catch (_: Exception) {
-                                // A failed symbol is skipped; the scan continues within
-                                // the same overall deadline.
-                            }
+                    while (completedTasks < symbols.size && !cancelRequested.get()) {
+                        val remaining = deadlineNanos - System.nanoTime()
+                        if (remaining <= 0L) break
+                        val finished = completion.poll(
+                            minOf(remaining, TimeUnit.SECONDS.toNanos(1)),
+                            TimeUnit.NANOSECONDS
+                        ) ?: continue
+                        completedTasks++
+                        try {
+                            finished.get()?.let { collected.add(it) }
+                        } catch (_: Exception) {
+                            // Skip a failed symbol without blocking the remaining scan.
                         }
                     }
                 } finally {
-                    tasks.forEach { if (!it.isDone) it.cancel(true) }
                     pool.shutdownNow()
+                    // Do not immediately start another cycle while timed-out HTTP
+                    // workers are still unwinding their bounded network requests.
+                    try { pool.awaitTermination(40, TimeUnit.SECONDS) }
+                    catch (_: InterruptedException) { Thread.currentThread().interrupt() }
                 }
                 if (cancelRequested.get()) throw IllegalStateException("چرخه پایش توسط سیستم یا کاربر متوقف شد.")
                 if (System.nanoTime() >= deadlineNanos) {
