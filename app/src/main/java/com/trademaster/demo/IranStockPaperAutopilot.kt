@@ -351,7 +351,7 @@ object IranStockPaperAutopilot {
             "\nمعاملات بسته‌شده: " + history.length() +
             "\nهزینه فرضی خرید: " + (IranPaperExecutionModel.buyFeeRate(context) * 100) +
             "% | فروش: " + (IranPaperExecutionModel.sellFeeRate(context) * 100) +
-            "% | لغزش هر سمت: " + (IranPaperExecutionModel.SLIPPAGE_RATE * 100) +
+            "% | لغزش هر سمت: " + (IranPaperExecutionModel.slippageRate(context) * 100) +
             "%\nتسویه فروش: T+2 روز کاری (بدون تعطیلات رسمی)"
     }
 }
