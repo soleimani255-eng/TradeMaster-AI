@@ -101,6 +101,7 @@ object IranStockPaperAutopilot {
                 }
                 val report = buildString {
                     append("چرخه پایش بورس ایران\n")
+                    append("زمان گزارش: ${IranDateFormatter.format(context, System.currentTimeMillis())}\n")
                     append("نمادهای بررسی‌شده: ${analyses.size} از ${symbols.size}\n")
                     append("معاملات آزمایشی جدید: ${trading.first}\n")
                     append("معاملات آزمایشی بسته‌شده: ${trading.second}\n\n")
