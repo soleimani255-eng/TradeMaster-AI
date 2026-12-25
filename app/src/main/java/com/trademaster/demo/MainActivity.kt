@@ -449,6 +449,7 @@ class MainActivity : Activity() {
             "تنظیم ظاهر برنامه، سرویس هوش مصنوعی و پایش بازار.",
             listOf(
                 "ظاهر برنامه و تم روشن/تیره" to { showAppearanceSettings() },
+                "تنظیمات حرفه‌ای معاملات" to { showProfessionalSettings() },
                 "تنظیمات هوش مصنوعی" to { showAiSettings() },
                 "پایش پس‌زمینه و اعلان‌ها" to { showBackgroundMonitoring() }
             )
@@ -554,6 +555,13 @@ class MainActivity : Activity() {
                 .putString(uiThemeKey, "dark").apply()
             recreate()
         }
+    }
+
+    private fun showProfessionalSettings() {
+        setupScreen("تنظیمات حرفه‌ای")
+        TradeMasterProfessionalSettingsScreen(this, content) {
+            showProfessionalSettings()
+        }.show()
     }
 
     private fun showAiSettings() {
