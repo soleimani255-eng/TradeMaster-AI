@@ -34,7 +34,7 @@ class IranBacktestMathTest {
             cash = cash,
             riskPercent = 5.0,
             entryPrice = 9_000.0,
-            stopPrice = 8_000.0,
+            stopPrice = 8_900.0,
             buyFeeRate = 0.01,
             sellFeeRate = 0.01,
             slippageRatePerSide = 0.0
