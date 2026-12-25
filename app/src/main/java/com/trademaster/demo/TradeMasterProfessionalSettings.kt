@@ -44,9 +44,9 @@ object TradeMasterProfessionalSettings {
     }
     fun reset(activity: Context): Boolean =
         activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().commit()
-    fun buyFeeRate(activity: Activity) = load(activity).buyFeePercent / 100.0
-    fun sellFeeRate(activity: Activity) = load(activity).sellFeePercent / 100.0
-    fun slippageRate(activity: Activity) = load(activity).slippagePercent / 100.0
+    fun buyFeeRate(activity: Context) = load(activity).buyFeePercent / 100.0
+    fun sellFeeRate(activity: Context) = load(activity).sellFeePercent / 100.0
+    fun slippageRate(activity: Context) = load(activity).slippagePercent / 100.0
 }
 
 class TradeMasterProfessionalSettingsScreen(
