@@ -149,13 +149,9 @@ object TradeManager {
 
         val trade = trades[index]
 
-        val pnl = when (trade.type) {
-            TradeType.BUY ->
-                (exitPrice - trade.entryPrice) * trade.quantity
-
-            TradeType.SELL ->
-                (trade.entryPrice - exitPrice) * trade.quantity
-        }
+        val pnl = TradeMath.profitLoss(
+            trade.type, trade.entryPrice, exitPrice, trade.quantity
+        ) ?: return false
 
         trades[index] = trade.copy(
             status = TradeStatus.CLOSED,
@@ -170,15 +166,9 @@ object TradeManager {
     }
 
     fun calculateProfitLoss(trade: Trade, currentPrice: Double): Double {
-        if (!currentPrice.isFinite() || currentPrice <= 0.0) return 0.0
-
-        return when (trade.type) {
-            TradeType.BUY ->
-                (currentPrice - trade.entryPrice) * trade.quantity
-
-            TradeType.SELL ->
-                (trade.entryPrice - currentPrice) * trade.quantity
-        }
+        return TradeMath.profitLoss(
+            trade.type, trade.entryPrice, currentPrice, trade.quantity
+        ) ?: 0.0
     }
 
     fun deleteTrade(

@@ -9,6 +9,7 @@ on:
   push:
     branches:
       - main
+      - test/reliability-domain-regression-suite
       - fix/kotlin-source-duplicates
       - feature/premium-splash-screen
       - fix/instant-splash-transition
@@ -462,6 +463,27 @@ jobs:
           grep -q "firebase-appcheck-playintegrity" "$APP_GRADLE"
           grep -q "firebase-appcheck-debug" "$APP_GRADLE"
           grep -q "APP_CHECK_DEBUG_PROVIDER" "$APP_GRADLE"
+
+      - name: Run domain reliability regression tests
+        run: |
+          set -e
+          TEST_SOURCE="$GITHUB_WORKSPACE/app/src/test/java/com/trademaster/demo"
+          TEST_TARGET="$PROJECT_DIR/app/src/test/java/com/trademaster/demo"
+          if [ ! -d "$TEST_SOURCE" ] || [ -z "$(find "$TEST_SOURCE" -name '*.kt' -print -quit)" ]; then
+            echo "ERROR: Domain regression test sources are missing"
+            exit 1
+          fi
+          mkdir -p "$TEST_TARGET"
+          cp -f "$TEST_SOURCE"/*.kt "$TEST_TARGET"/
+          cat >> "$PROJECT_DIR/app/build.gradle" <<'EOF'
+
+          dependencies {
+              testImplementation 'junit:junit:4.13.2'
+          }
+          EOF
+          cd "$PROJECT_DIR"
+          gradle --no-daemon --init-script "$RUNNER_TEMP/trademaster-init.gradle" testDebugUnitTest --stacktrace
+          echo "Domain reliability regression tests passed."
 
       - name: Build APK with automatic retry
         env:
