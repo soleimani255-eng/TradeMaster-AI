@@ -4,7 +4,7 @@
 
 **Goal:** Make the Android CI fail when the generated APK is invalidly signed or is signed by a certificate other than the certificate in the existing stable keystore.
 
-**Architecture:** Keep the existing ZIP-based Gradle build and stable signing secrets. Add a small reusable verifier script that hashes the certificate exported from the configured keystore, runs Android's `apksigner verify` against the final APK, and compares SHA-256 fingerprints. Wire it into the existing workflow before artifact upload.
+**Architecture:** Keep the existing ZIP-based Gradle build and stable signing secrets. Add a small reusable verifier script that hashes the certificate exported from the configured keystore, runs Android's `apksigner verify` against the final APK, compares SHA-256 fingerprints, and requires the keystore and APK to match the independently pinned `ANDROID_SIGNING_CERT_SHA256` repository variable. Wire it into the existing workflow before artifact upload.
 
 **Tech Stack:** GitHub Actions, Bash, JDK 17 keytool, Android SDK Build Tools 35.0.0.
 
@@ -15,6 +15,7 @@
 - Keep repository `soleimani255-eng/TradeMaster-AI`.
 - Work only on `hardening/apk-signature-verification`; do not modify `main`.
 - Preserve the existing applicationId, versioning, stable keystore, and signing secrets.
+- Require repository variable `ANDROID_SIGNING_CERT_SHA256` as the independently pinned certificate identity.
 - Never print or commit keystore bytes, passwords, aliases, or private keys.
 - Do not merge, publish a release, or deploy the Cloudflare Worker.
 - Keep the existing Debug APK build behavior unchanged apart from stronger verification.
@@ -24,6 +25,7 @@
 - APK has no signer or an invalid signature — CI must fail before upload.
 - APK is signed with a different certificate — CI must fail with a fingerprint mismatch.
 - Keystore or alias is unavailable — CI must fail without exposing credentials.
+- The pinned certificate variable is missing or differs from the keystore — CI must fail and print only the non-secret certificate fingerprint needed for one-time setup.
 - APK path or Android Build Tools are missing — CI must fail clearly.
 - Valid APK signed with the configured stable certificate — verification must pass.
 
