@@ -134,6 +134,10 @@ object IranPortfolioManager {
         val amount = if (action == IranPortfolioAction.DEPOSIT || action == IranPortfolioAction.WITHDRAW)
             price else quantity * price
         if (!amount.isFinite() || !(amount + fee).isFinite()) return "مبلغ معامله خارج از محدوده معتبر است."
+        if ((action == IranPortfolioAction.DEPOSIT || action == IranPortfolioAction.SELL) &&
+            fee >= amount) {
+            return "کارمزد باید از مبلغ واریز یا ارزش فروش کمتر باشد."
+        }
         if (action == IranPortfolioAction.BUY && amount + fee > current.cash + 0.000001) {
             return "موجودی نقدی کافی نیست. ابتدا واریز وجه را ثبت کنید."
         }
