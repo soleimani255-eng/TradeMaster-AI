@@ -49,7 +49,10 @@ object IranStockMarketData {
 
     private fun parseTsetmcDate(value: String): Date? {
         if (!value.matches(Regex("[0-9]{8}"))) return null
-        val format = SimpleDateFormat("yyyyMMdd", Locale.US).apply { isLenient = false }
+        val format = SimpleDateFormat("yyyyMMdd", Locale.US).apply {
+            isLenient = false
+            timeZone = java.util.TimeZone.getTimeZone("Asia/Tehran")
+        }
         val position = ParsePosition(0)
         val parsed = format.parse(value, position) ?: return null
         return parsed.takeIf { position.index == value.length }
@@ -57,13 +60,15 @@ object IranStockMarketData {
 
     private fun request(path: String): String {
         var lastError: Exception? = null
-        for (attempt in 0..2) {
+        // Keep each request bounded so a canceled paper scan does not leave
+        // background network workers blocked through repeated long retries.
+        for (attempt in 0..1) {
             var connection: HttpURLConnection? = null
             try {
                 connection = (URL("$BASE$path").openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
-                    connectTimeout = 10000
-                    readTimeout = 15000
+                    connectTimeout = 8000
+                    readTimeout = 10000
                     useCaches = false
                     instanceFollowRedirects = true
                     setRequestProperty("Accept", "application/json,text/plain,*/*")
@@ -86,7 +91,7 @@ object IranStockMarketData {
                 return body
             } catch (e: Exception) {
                 lastError = e
-                if (attempt < 2) {
+                if (attempt < 1) {
                     try { Thread.sleep(600L * (1 shl attempt)) }
                     catch (_: InterruptedException) {
                         Thread.currentThread().interrupt()

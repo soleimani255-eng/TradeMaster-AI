@@ -38,6 +38,7 @@ on:
       - ui/home-dashboard-guidance-cleanup
       - ui/compact-on-demand-guidance
       - feature/iran-portfolio-autopilot-foundation
+      - feature/iran-stock-paper-autopilot
 
 concurrency:
   group: trademaster-apk-${{ github.ref }}
@@ -462,6 +463,74 @@ jobs:
           grep -q "firebase-appcheck-playintegrity" "$APP_GRADLE"
           grep -q "firebase-appcheck-debug" "$APP_GRADLE"
           grep -q "APP_CHECK_DEBUG_PROVIDER" "$APP_GRADLE"
+
+      - name: Run deterministic Kotlin unit tests
+        run: |
+          set -e
+          cd "$PROJECT_DIR"
+
+          TEST_SOURCE="$GITHUB_WORKSPACE/app/src/test/java/com/trademaster/demo/IranBacktestMathTest.kt"
+          TEST_DIR="app/src/test/java/com/trademaster/demo"
+
+          if [ ! -s "$TEST_SOURCE" ]; then
+            echo "ERROR: Expected unit test source is missing: $TEST_SOURCE"
+            exit 1
+          fi
+
+          mkdir -p "$TEST_DIR"
+          cp "$TEST_SOURCE" "$TEST_DIR/IranBacktestMathTest.kt"
+
+          echo "===== TEST SOURCE CHECK ====="
+          find app/src/test -type f -name '*Test.kt' -print
+          test -s app/src/test/java/com/trademaster/demo/IranBacktestMathTest.kt
+
+          cat >> app/build.gradle <<'EOF'
+
+          android {
+              sourceSets {
+                  test {
+                      java.srcDirs = ['src/test/java']
+                  }
+              }
+          }
+
+          dependencies {
+              testImplementation "junit:junit:4.13.2"
+          }
+          EOF
+
+          gradle \
+            --no-daemon \
+            --init-script "$RUNNER_TEMP/trademaster-init.gradle" \
+            testDebugUnitTest \
+            --info \
+            --stacktrace
+
+          python3 - <<'PY'
+          import glob
+          import sys
+          import xml.etree.ElementTree as ET
+
+          reports = glob.glob("app/build/test-results/testDebugUnitTest/TEST-*.xml")
+          if not reports:
+              print("ERROR: Gradle produced no unit-test XML reports")
+              sys.exit(1)
+
+          tests = failures = errors = skipped = 0
+          for report in reports:
+              root = ET.parse(report).getroot()
+              tests += int(root.attrib.get("tests", 0))
+              failures += int(root.attrib.get("failures", 0))
+              errors += int(root.attrib.get("errors", 0))
+              skipped += int(root.attrib.get("skipped", 0))
+
+          print(f"Unit test report: tests={tests}, failures={failures}, errors={errors}, skipped={skipped}")
+          if tests < 6 or failures or errors:
+              print("ERROR: Expected at least six executed unit tests with no failures.")
+              sys.exit(1)
+          PY
+
+          echo "All deterministic Kotlin unit tests executed and passed."
 
       - name: Build APK with automatic retry
         env:

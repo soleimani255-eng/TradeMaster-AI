@@ -449,6 +449,7 @@ class MainActivity : Activity() {
             "تنظیم ظاهر برنامه، سرویس هوش مصنوعی و پایش بازار.",
             listOf(
                 "ظاهر برنامه و تم روشن/تیره" to { showAppearanceSettings() },
+                "تنظیمات حرفه‌ای معاملات" to { showProfessionalSettings() },
                 "تنظیمات هوش مصنوعی" to { showAiSettings() },
                 "پایش پس‌زمینه و اعلان‌ها" to { showBackgroundMonitoring() }
             )
@@ -554,6 +555,18 @@ class MainActivity : Activity() {
                 .putString(uiThemeKey, "dark").apply()
             recreate()
         }
+    }
+
+    private fun showProfessionalSettings() {
+        setupScreen("تنظیمات حرفه‌ای")
+        TradeMasterProfessionalSettingsScreen(
+            this, content,
+            onRefresh = { showProfessionalSettings() },
+            onOpenRisk = { showRisk() },
+            onOpenAi = { showAiSettings() },
+            onOpenNotifications = { showBackgroundMonitoring() },
+            onOpenAppearance = { showAppearanceSettings() }
+        ).show()
     }
 
     private fun showAiSettings() {
@@ -930,10 +943,10 @@ class MainActivity : Activity() {
                     SignalType.HOLD -> "انتظار؛ فعلاً ورود نکنید"
                 }
 
-                val candleTime = SimpleDateFormat(
-                    "yyyy/MM/dd - HH:mm",
-                    Locale.getDefault()
-                ).format(Date(analysis.candleCloseTime))
+                val candleTime = IranDateFormatter.format(
+                    this@MainActivity,
+                    analysis.candleCloseTime
+                )
 
                 statusView.text =
                     "${selected.first}\n\n" +
@@ -1004,13 +1017,7 @@ class MainActivity : Activity() {
             put("stop", result.stopLoss)
             put("target", result.takeProfit)
 
-            put(
-                "date",
-                SimpleDateFormat(
-                    "yyyy/MM/dd - HH:mm:ss",
-                    Locale.getDefault()
-                ).format(Date())
-            )
+            put("timestamp", System.currentTimeMillis())
         }
 
         history.put(item)
@@ -1050,11 +1057,25 @@ class MainActivity : Activity() {
                     else -> "انتظار"
                 }
 
+                val savedAt = item.optLong("timestamp", 0L)
+                val legacyDate = item.optString("date")
+                val signalDate = when {
+                    savedAt > 0L -> IranDateFormatter.format(this@MainActivity, savedAt)
+                    legacyDate.isNotBlank() -> {
+                        val legacyTime = try {
+                            SimpleDateFormat("yyyy/MM/dd - HH:mm:ss", Locale.getDefault())
+                                .parse(legacyDate)?.time ?: 0L
+                        } catch (_: Exception) { 0L }
+                        if (legacyTime > 0L) IranDateFormatter.format(this@MainActivity, legacyTime)
+                        else legacyDate
+                    }
+                    else -> "نامشخص"
+                }
                 val message =
                     "نوع: $type\n" +
                     "امتیاز: ${item.optInt("score")}\n" +
                     "قیمت ورود: ${formatPrice(item.optDouble("entry"))}\n" +
-                    "تاریخ: ${item.optString("date")}"
+                    "تاریخ: $signalDate"
 
                 addCard("سیگنال ${i + 1}", message)
             }

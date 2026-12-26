@@ -32,7 +32,8 @@ data class IranPortfolioHolding(
     val assetType: IranAssetType,
     val quantity: Double,
     val averageCost: Double,
-    val lastPrice: Double
+    val lastPrice: Double,
+    val allocationPercent: Double = 0.0
 ) {
     val costValue: Double get() = quantity * averageCost
     val marketValue: Double get() = quantity * lastPrice
@@ -45,6 +46,10 @@ data class IranPortfolioSummary(
     val totalAssets: Double,
     val realizedPnl: Double,
     val unrealizedPnl: Double,
+    val totalFees: Double,
+    val netContributions: Double,
+    val totalPnl: Double,
+    val returnPercent: Double?,
     val holdings: List<IranPortfolioHolding>
 )
 
@@ -81,7 +86,7 @@ object IranPortfolioManager {
         return result.sortedBy { it.timestamp }.toMutableList()
     }
 
-    private fun saveTransactions(context: Context, items: List<IranPortfolioTransaction>) {
+    private fun saveTransactions(context: Context, items: List<IranPortfolioTransaction>): Boolean {
         val array = JSONArray()
         items.forEach { tx ->
             array.put(JSONObject().apply {
@@ -95,7 +100,8 @@ object IranPortfolioManager {
                 put("timestamp", tx.timestamp)
             })
         }
-        prefs(context).edit().putString(TRANSACTIONS, array.toString()).apply()
+        // Synchronous commit lets the UI report persistence failure instead of claiming success.
+        return prefs(context).edit().putString(TRANSACTIONS, array.toString()).commit()
     }
 
     private fun readPrices(context: Context): JSONObject =
@@ -141,28 +147,31 @@ object IranPortfolioManager {
             return "موجودی نقدی برای این برداشت کافی نیست."
         }
 
+        val now = System.currentTimeMillis()
+        val nextId = maxOf(now, (existing.maxOfOrNull { it.id } ?: 0L) + 1L)
         existing.add(
             IranPortfolioTransaction(
-                id = System.currentTimeMillis(),
+                id = nextId,
                 action = action,
                 assetType = assetType,
                 symbol = cleanSymbol,
                 quantity = if (action == IranPortfolioAction.DEPOSIT || action == IranPortfolioAction.WITHDRAW) 0.0 else quantity,
                 price = price,
                 fee = fee,
-                timestamp = System.currentTimeMillis()
+                timestamp = now
             )
         )
-        saveTransactions(context, existing)
-        return null
+        return if (saveTransactions(context, existing)) null
+        else "ذخیره تراکنش در حافظه انجام نشد؛ دوباره بررسی کنید."
     }
 
     fun updateLastPrice(context: Context, symbol: String, assetType: IranAssetType, price: Double): Boolean {
         if (symbol.isBlank() || !price.isFinite() || price <= 0.0) return false
         val prices = readPrices(context)
         prices.put("${assetType.name}:${symbol.trim().uppercase(Locale.ROOT)}", price)
-        prefs(context).edit().putString(PRICES, prices.toString()).apply()
-        return true
+        // Persist synchronously so the UI only reports a successful price update
+        // after Android confirms that the updated quote was written to disk.
+        return prefs(context).edit().putString(PRICES, prices.toString()).commit()
     }
 
     fun holdings(context: Context): List<IranPortfolioHolding> =
@@ -172,6 +181,9 @@ object IranPortfolioManager {
         calculate(context, readTransactions(context))
 
     fun transactionCount(context: Context): Int = readTransactions(context).size
+
+    fun recentTransactions(context: Context, limit: Int = 10): List<IranPortfolioTransaction> =
+        readTransactions(context).asReversed().take(limit.coerceIn(1, 100))
 
     fun hasUpdatedPrice(context: Context, symbol: String, assetType: IranAssetType): Boolean {
         val key = "${assetType.name}:${symbol.trim().uppercase(Locale.ROOT)}"
@@ -186,10 +198,19 @@ object IranPortfolioManager {
         val positions = linkedMapOf<String, Pair<IranAssetType, Position>>()
         var cash = 0.0
         var realized = 0.0
+        var totalFees = 0.0
+        var netContributions = 0.0
         for (tx in transactions.sortedBy { it.timestamp }) {
+            totalFees += tx.fee
             when (tx.action) {
-                IranPortfolioAction.DEPOSIT -> cash += tx.price - tx.fee
-                IranPortfolioAction.WITHDRAW -> cash -= tx.price + tx.fee
+                IranPortfolioAction.DEPOSIT -> {
+                    cash += tx.price - tx.fee
+                    netContributions += tx.price - tx.fee
+                }
+                IranPortfolioAction.WITHDRAW -> {
+                    cash -= tx.price + tx.fee
+                    netContributions -= tx.price + tx.fee
+                }
                 IranPortfolioAction.BUY -> {
                     val type = tx.assetType ?: continue
                     val key = "${type.name}:${tx.symbol}"
@@ -228,7 +249,28 @@ object IranPortfolioManager {
             marketValue += holding.marketValue
             unrealized += holding.unrealizedPnl
         }
-        return IranPortfolioSummary(cash, marketValue, cash + marketValue, realized, unrealized, result)
+        val totalAssets = cash + marketValue
+        val totalPnl = realized + unrealized
+        val returnPercent = if (netContributions > 0.0 && netContributions.isFinite() && totalPnl.isFinite())
+            (totalPnl / netContributions) * 100.0 else null
+        val allocatedHoldings = result.map { holding ->
+            holding.copy(
+                allocationPercent = if (totalAssets > 0.0 && totalAssets.isFinite())
+                    holding.marketValue / totalAssets * 100.0 else 0.0
+            )
+        }
+        return IranPortfolioSummary(
+            cash = cash,
+            holdingsValue = marketValue,
+            totalAssets = totalAssets,
+            realizedPnl = realized,
+            unrealizedPnl = unrealized,
+            totalFees = totalFees,
+            netContributions = netContributions,
+            totalPnl = totalPnl,
+            returnPercent = returnPercent,
+            holdings = allocatedHoldings
+        )
     }
 }
 
@@ -260,13 +302,23 @@ class IranPortfolioScreen(
         root.removeAllViews()
         val summary = IranPortfolioManager.summary(context)
         addText("خلاصه پرتفوی", 19f, true)
-        addText("وجه نقد: ${IranStockMarketData.formatRial(summary.cash)} ریال\nارزش روز دارایی‌ها: ${IranStockMarketData.formatRial(summary.holdingsValue)} ریال\nارزش کل پرتفوی: ${IranStockMarketData.formatRial(summary.totalAssets)} ریال\nسود/زیان تحقق‌یافته: ${IranStockMarketData.formatRial(summary.realizedPnl)} ریال\nسود/زیان تحقق‌نیافته: ${IranStockMarketData.formatRial(summary.unrealizedPnl)} ریال")
-        ReportCopy.addCopyButton(context, root, { "خلاصه پرتفوی\n" + "وجه نقد: ${IranStockMarketData.formatRial(summary.cash)} ریال\nارزش روز دارایی‌ها: ${IranStockMarketData.formatRial(summary.holdingsValue)} ریال\nارزش کل پرتفوی: ${IranStockMarketData.formatRial(summary.totalAssets)} ریال\nسود/زیان تحقق‌یافته: ${IranStockMarketData.formatRial(summary.realizedPnl)} ریال\nسود/زیان تحقق‌نیافته: ${IranStockMarketData.formatRial(summary.unrealizedPnl)} ریال" })
+        addText("تقویم نمایش تاریخ‌ها: ${IranDateFormatter.calendarLabel(context)}", 12f)
+        button("تغییر تقویم شمسی / میلادی") {
+            if (IranDateFormatter.toggleCalendar(context)) show()
+            else AlertDialog.Builder(context).setMessage("ذخیره تنظیم تقویم انجام نشد.").setPositiveButton("باشه", null).show()
+        }
+        val returnText = summary.returnPercent?.let { String.format(Locale.US, "%.2f%%", it) } ?: "قابل محاسبه نیست"
+        val cashAllocation = if (summary.totalAssets > 0.0 && summary.totalAssets.isFinite())
+            summary.cash / summary.totalAssets * 100.0 else 0.0
+        val performanceText = "وجه نقد: ${IranStockMarketData.formatRial(summary.cash)} ریال (${String.format(Locale.US, "%.1f", cashAllocation)}٪)\nارزش روز دارایی‌ها: ${IranStockMarketData.formatRial(summary.holdingsValue)} ریال\nارزش کل پرتفوی: ${IranStockMarketData.formatRial(summary.totalAssets)} ریال\nسود/زیان تحقق‌یافته: ${IranStockMarketData.formatRial(summary.realizedPnl)} ریال\nسود/زیان تحقق‌نیافته: ${IranStockMarketData.formatRial(summary.unrealizedPnl)} ریال\nسود/زیان کل: ${IranStockMarketData.formatRial(summary.totalPnl)} ریال\nمجموع کارمزدهای ثبت‌شده: ${IranStockMarketData.formatRial(summary.totalFees)} ریال\nخالص سرمایه واردشده: ${IranStockMarketData.formatRial(summary.netContributions)} ریال\nبازده تقریبی نسبت به خالص سرمایه واردشده: $returnText"
+        addText(performanceText)
+        addText("بازده بالا یک شاخص ساده بر پایه خالص واریزی‌هاست؛ بازده زمان‌وزن یا محاسبه رسمی عملکرد سرمایه‌گذاری نیست.", 11f)
+        ReportCopy.addCopyButton(context, root, { "خلاصه پرتفوی\n$performanceText" })
         addText("دارایی‌ها", 18f, true)
         val imported = (context as? android.app.Activity)?.let { MofidPortfolioImport.savedPositions(it) }.orEmpty()
         if (imported.isNotEmpty()) {
             val importedAt = (context as? android.app.Activity)?.let { MofidPortfolioImport.importedAt(it) } ?: 0L
-            val dateText = if (importedAt > 0L) java.text.SimpleDateFormat("yyyy/MM/dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date(importedAt)) else "نامشخص"
+            val dateText = IranDateFormatter.format(context, importedAt)
             addText("تصویر واردشده از مفید | آخرین ورود: $dateText", 16f, true)
             addText("ارزش فعلی واردشده: ${IranStockMarketData.formatRial(imported.sumOf { it.marketValue })} ریال\nسود/زیان فعلی فایل: ${IranStockMarketData.formatRial(imported.sumOf { it.currentPnl })} ریال")
             imported.forEach { item ->
@@ -285,7 +337,36 @@ class IranPortfolioScreen(
         holdings.forEach { item ->
             val type = if (item.assetType == IranAssetType.STOCK) "سهام" else "صندوق"
             val priceLabel = if (IranPortfolioManager.hasUpdatedPrice(context, item.symbol, item.assetType)) "آخرین قیمت ثبت‌شده" else "قیمت مبنا (هنوز قیمت بازار ثبت نشده)"
-            addText("${item.symbol} | $type\nتعداد: ${item.quantity}\nمیانگین بهای تمام‌شده: ${IranStockMarketData.formatRial(item.averageCost)} ریال\n$priceLabel: ${IranStockMarketData.formatRial(item.lastPrice)} ریال\nارزش محاسباتی: ${IranStockMarketData.formatRial(item.marketValue)} ریال\nسود/زیان محاسباتی: ${IranStockMarketData.formatRial(item.unrealizedPnl)} ریال")
+            addText("${item.symbol} | $type\nتعداد: ${item.quantity}\nمیانگین بهای تمام‌شده: ${IranStockMarketData.formatRial(item.averageCost)} ریال\n$priceLabel: ${IranStockMarketData.formatRial(item.lastPrice)} ریال\nارزش محاسباتی: ${IranStockMarketData.formatRial(item.marketValue)} ریال | سهم از پرتفوی: ${String.format(Locale.US, "%.1f", item.allocationPercent)}٪\nسود/زیان محاسباتی: ${IranStockMarketData.formatRial(item.unrealizedPnl)} ریال")
+        }
+        addText("تاریخچه تراکنش‌ها", 18f, true)
+        val recent = IranPortfolioManager.recentTransactions(context, 10)
+        if (recent.isEmpty()) {
+            addText("هنوز تراکنشی برای نمایش وجود ندارد.", 12f)
+        } else {
+            recent.forEach { tx ->
+                val actionLabel = when (tx.action) {
+                    IranPortfolioAction.BUY -> "خرید"
+                    IranPortfolioAction.SELL -> "فروش"
+                    IranPortfolioAction.DEPOSIT -> "واریز"
+                    IranPortfolioAction.WITHDRAW -> "برداشت"
+                }
+                val assetLabel = when (tx.assetType) {
+                    IranAssetType.STOCK -> "سهام"
+                    IranAssetType.FUND -> "صندوق"
+                    null -> "وجه نقد"
+                }
+                val amountLabel = if (tx.action == IranPortfolioAction.DEPOSIT || tx.action == IranPortfolioAction.WITHDRAW) {
+                    IranStockMarketData.formatRial(tx.price)
+                } else {
+                    "${tx.quantity} × ${IranStockMarketData.formatRial(tx.price)}"
+                }
+                addText(
+                    "${IranDateFormatter.format(context, tx.timestamp)} | $actionLabel $assetLabel ${tx.symbol}\n" +
+                        "$amountLabel ریال | کارمزد: ${IranStockMarketData.formatRial(tx.fee)} ریال",
+                    12f
+                )
+            }
         }
         addText("ثبت رویدادهای پرتفوی", 18f, true)
         button("ثبت واریز وجه") { showCashDialog(IranPortfolioAction.DEPOSIT) }
@@ -294,9 +375,66 @@ class IranPortfolioScreen(
         button("ثبت فروش سهام") { showTradeDialog(IranPortfolioAction.SELL, IranAssetType.STOCK) }
         button("ثبت خرید صندوق") { showTradeDialog(IranPortfolioAction.BUY, IranAssetType.FUND) }
         button("ثبت فروش صندوق") { showTradeDialog(IranPortfolioAction.SELL, IranAssetType.FUND) }
+        button("به‌روزرسانی خودکار قیمت همه دارایی‌ها") { refreshAllMarketPrices() }
         button("به‌روزرسانی قیمت یک دارایی") { showPriceDialog() }
         button("بازگشت به بورس ایران") { onBack() }
         addText("قیمت‌ها تا زمان به‌روزرسانی دستی، آخرین قیمت ثبت‌شده یا میانگین بهای خرید هستند. سود و زیان این صفحه بر اساس تراکنش‌های واردشده محاسبه می‌شود و هنوز به حساب مفید متصل نیست.", 12f)
+    }
+
+    private fun refreshAllMarketPrices() {
+        val holdings = IranPortfolioManager.holdings(context)
+        if (holdings.isEmpty()) {
+            AlertDialog.Builder(context).setMessage("برای به‌روزرسانی، ابتدا دارایی ثبت کنید.")
+                .setPositiveButton("باشه", null).show()
+            return
+        }
+        val progress = AlertDialog.Builder(context)
+            .setTitle("دریافت قیمت‌های بازار")
+            .setMessage("در حال دریافت قیمت نمادها از TSETMC...")
+            .setCancelable(false)
+            .create()
+        progress.show()
+        refreshPriceAt(holdings, 0, 0, 0, progress)
+    }
+
+    private fun refreshPriceAt(
+        holdings: List<IranPortfolioHolding>,
+        index: Int,
+        updated: Int,
+        failed: Int,
+        progress: AlertDialog
+    ) {
+        if (index >= holdings.size) {
+            progress.dismiss()
+            show()
+            AlertDialog.Builder(context)
+                .setTitle("نتیجه به‌روزرسانی قیمت‌ها")
+                .setMessage("قیمت به‌روز شده: $updated نماد\nناموفق: $failed نماد\nمنبع: TSETMC")
+                .setPositiveButton("باشه", null).show()
+            return
+        }
+        val holding = holdings[index]
+        IranStockMarketData.searchSymbols(holding.symbol) { matches, _ ->
+            // Never map a holding to a merely similar search result.
+            val instrument = matches?.firstOrNull {
+                it.symbol.equals(holding.symbol, ignoreCase = true)
+            }
+            if (instrument == null) {
+                refreshPriceAt(holdings, index + 1, updated, failed + 1, progress)
+            } else {
+                IranStockMarketData.fetchQuote(instrument.insCode) { quote, _ ->
+                    val saved = quote?.let {
+                        IranPortfolioManager.updateLastPrice(context, holding.symbol, holding.assetType, it.lastPrice)
+                    } == true
+                    refreshPriceAt(
+                        holdings, index + 1,
+                        if (saved) updated + 1 else updated,
+                        if (saved) failed else failed + 1,
+                        progress
+                    )
+                }
+            }
+        }
     }
 
     private fun field(hintText: String, numeric: Boolean = true): EditText =
