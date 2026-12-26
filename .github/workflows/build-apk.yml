@@ -9,6 +9,7 @@ on:
   push:
     branches:
       - main
+      - hardening/mofid-xlsx-import
       - fix/kotlin-source-duplicates
       - feature/premium-splash-screen
       - fix/instant-splash-transition
