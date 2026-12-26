@@ -469,19 +469,30 @@ jobs:
           set -e
           cd "$PROJECT_DIR"
 
-          TEST_SOURCE_DIR="$GITHUB_WORKSPACE/app/src/test/java"
-          TEST_TARGET_DIR="$PROJECT_DIR/app/src/test/kotlin"
+          TEST_SOURCE="$GITHUB_WORKSPACE/app/src/test/java/com/trademaster/demo/IranBacktestMathTest.kt"
+          TEST_DIR="$PROJECT_DIR/app/src/test/java/com/trademaster/demo"
 
-          if [ ! -f "$TEST_SOURCE_DIR/com/trademaster/demo/IranBacktestMathTest.kt" ]; then
-            echo "ERROR: Expected IranBacktestMathTest.kt is missing"
+          if [ ! -s "$TEST_SOURCE" ]; then
+            echo "ERROR: Expected unit test source is missing: $TEST_SOURCE"
             exit 1
           fi
 
-          mkdir -p "$TEST_TARGET_DIR/com/trademaster/demo"
-          cp "$TEST_SOURCE_DIR/com/trademaster/demo/IranBacktestMathTest.kt" \
-            "$TEST_TARGET_DIR/com/trademaster/demo/IranBacktestMathTest.kt"
+          mkdir -p "$TEST_DIR"
+          cp "$TEST_SOURCE" "$TEST_DIR/IranBacktestMathTest.kt"
+
+          echo "===== TEST SOURCE CHECK ====="
+          find app/src/test -type f -name '*Test.kt' -print
+          test -s app/src/test/java/com/trademaster/demo/IranBacktestMathTest.kt
 
           cat >> app/build.gradle <<'EOF'
+
+          android {
+              sourceSets {
+                  test {
+                      java.srcDirs = ['src/test/java']
+                  }
+              }
+          }
 
           dependencies {
               testImplementation "junit:junit:4.13.2"
@@ -492,11 +503,11 @@ jobs:
             --no-daemon \
             --init-script "$RUNNER_TEMP/trademaster-init.gradle" \
             testDebugUnitTest \
+            --info \
             --stacktrace
 
           python3 - <<'PY'
           import glob
-          import os
           import sys
           import xml.etree.ElementTree as ET
 
