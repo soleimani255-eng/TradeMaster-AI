@@ -40,6 +40,12 @@ object MofidPortfolioImport {
     private const val PREFS = "mofid_imported_snapshot_v1"
     private const val SNAPSHOT = "positions"
     private const val IMPORTED_AT = "imported_at"
+    private const val MAX_XLSX_ENTRIES = 512
+    private const val MAX_XLSX_UNCOMPRESSED_BYTES = 32L * 1024L * 1024L
+    private const val MAX_SHEET_ROWS = 20_000
+    private const val MAX_SHEET_COLUMNS = 256
+    private const val MAX_CELL_CHARS = 8_192
+    private const val MAX_SHARED_STRINGS = 100_000
 
     fun openPicker(activity: Activity) {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
@@ -78,9 +84,12 @@ object MofidPortfolioImport {
             .setMessage(message)
             .setNegativeButton("انصراف", null)
             .setPositiveButton("تأیید و ذخیره") { _, _ ->
-                save(activity, result)
+                val saved = save(activity, result)
                 AlertDialog.Builder(activity)
-                    .setMessage("پرتفوی خروجی مفید ذخیره شد. برای مشاهده، صفحه مدیریت پرتفوی را دوباره باز کنید.")
+                    .setMessage(
+                        if (saved) "پرتفوی خروجی مفید ذخیره شد. برای مشاهده، صفحه مدیریت پرتفوی را دوباره باز کنید."
+                        else "ذخیره‌سازی پرتفوی انجام نشد. فضای ذخیره‌سازی دستگاه را بررسی و دوباره تلاش کنید."
+                    )
                     .setPositiveButton("باشه", null)
                     .show()
             }
@@ -110,7 +119,7 @@ object MofidPortfolioImport {
     fun importedAt(activity: Activity): Long =
         activity.getSharedPreferences(PREFS, Activity.MODE_PRIVATE).getLong(IMPORTED_AT, 0L)
 
-    private fun save(activity: Activity, result: MofidImportResult) {
+    private fun save(activity: Activity, result: MofidImportResult): Boolean {
         val arr = JSONArray()
         result.positions.forEach { p ->
             arr.put(JSONObject().apply {
@@ -121,10 +130,10 @@ object MofidPortfolioImport {
                 put("averageBuyPrice", p.averageBuyPrice)
             })
         }
-        activity.getSharedPreferences(PREFS, Activity.MODE_PRIVATE).edit()
+        return activity.getSharedPreferences(PREFS, Activity.MODE_PRIVATE).edit()
             .putString(SNAPSHOT, arr.toString())
             .putLong(IMPORTED_AT, System.currentTimeMillis())
-            .apply()
+            .commit()
     }
 
     private fun parse(activity: Activity, uri: Uri): MofidImportResult {
@@ -132,14 +141,28 @@ object MofidPortfolioImport {
         val input = activity.contentResolver.openInputStream(uri)
             ?: throw IllegalArgumentException("فایل انتخاب‌شده قابل خواندن نیست.")
         ZipInputStream(input).use { zip ->
+            var entryCount = 0
+            var totalUncompressed = 0L
+            val buffer = ByteArray(8_192)
             while (true) {
                 val item = zip.nextEntry ?: break
-                if (!item.isDirectory && (item.name == "xl/sharedStrings.xml" ||
-                    item.name == "xl/worksheets/sheet1.xml")) {
-                    val out = ByteArrayOutputStream()
-                    zip.copyTo(out)
-                    entries[item.name] = out.toByteArray()
+                entryCount++
+                require(entryCount <= MAX_XLSX_ENTRIES) { "فایل اکسل تعداد ورودی غیرعادی دارد." }
+                val capture = !item.isDirectory && (
+                    item.name == "xl/sharedStrings.xml" ||
+                    item.name == "xl/worksheets/sheet1.xml"
+                )
+                val out = if (capture) ByteArrayOutputStream() else null
+                while (true) {
+                    val read = zip.read(buffer)
+                    if (read < 0) break
+                    totalUncompressed += read
+                    require(totalUncompressed <= MAX_XLSX_UNCOMPRESSED_BYTES) {
+                        "حجم بازشده فایل اکسل بیش از حد مجاز است."
+                    }
+                    out?.write(buffer, 0, read)
                 }
+                if (out != null) entries[item.name] = out.toByteArray()
                 zip.closeEntry()
             }
         }
@@ -165,15 +188,19 @@ object MofidPortfolioImport {
         val positions = rows.drop(1).mapNotNull { row ->
             val symbol = value(row, symbolCol)
             val qty = number(value(row, qtyCol))
-            if (symbol.isBlank() || qty <= 0.0) return@mapNotNull null
+            val lastPrice = number(value(row, priceCol))
+            val marketValue = number(value(row, valueCol))
+            if (symbol.isBlank() || qty <= 0.0 || lastPrice <= 0.0 || marketValue <= 0.0) {
+                return@mapNotNull null
+            }
             val desc = value(row, descCol)
             MofidImportedPosition(
                 symbol = symbol,
                 description = desc,
                 assetType = if (desc.contains("صندوق")) IranAssetType.FUND else IranAssetType.STOCK,
                 quantity = qty,
-                lastPrice = number(value(row, priceCol)),
-                marketValue = number(value(row, valueCol)),
+                lastPrice = lastPrice,
+                marketValue = marketValue,
                 currentPnl = number(value(row, pnlCol)),
                 pnlPercent = if (pctCol >= 0) number(value(row, pctCol)) else 0.0,
                 averageBuyPrice = if (avgCol >= 0) number(value(row, avgCol)) else 0.0
@@ -202,6 +229,8 @@ object MofidPortfolioImport {
                     inItem = true; current.setLength(0)
                 } else if (parser.name == "t" && inItem) current.append(parser.nextText())
                 XmlPullParser.END_TAG -> if (parser.name == "si") {
+                    require(values.size < MAX_SHARED_STRINGS) { "تعداد رشته‌های اکسل بیش از حد مجاز است." }
+                    require(current.length <= MAX_CELL_CHARS) { "یکی از متن‌های اکسل بیش از حد مجاز طولانی است." }
                     values.add(current.toString()); inItem = false
                 }
             }
@@ -227,16 +256,21 @@ object MofidPortfolioImport {
                     "c" -> {
                         val ref = parser.getAttributeValue(null, "r") ?: ""
                         cellIndex = columnIndex(ref)
+                        require(cellIndex in 0 until MAX_SHEET_COLUMNS) {
+                            "فایل اکسل تعداد ستون غیرعادی دارد."
+                        }
                         cellType = parser.getAttributeValue(null, "t") ?: ""
                         cellValue = ""
                     }
                     "v" -> if (cellIndex >= 0) {
                         inValue = true
                         cellValue = parser.nextText()
+                        require(cellValue.length <= MAX_CELL_CHARS) { "مقدار یکی از خانه‌های اکسل بیش از حد مجاز طولانی است." }
                         inValue = false
                     }
                     "t" -> if (cellIndex >= 0 && cellType == "inlineStr") {
                         cellValue += parser.nextText()
+                        require(cellValue.length <= MAX_CELL_CHARS) { "مقدار یکی از خانه‌های اکسل بیش از حد مجاز طولانی است." }
                     }
                 }
                 XmlPullParser.END_TAG -> when (parser.name) {
@@ -248,6 +282,7 @@ object MofidPortfolioImport {
                         cellIndex = -1
                     }
                     "row" -> {
+                        require(rows.size < MAX_SHEET_ROWS) { "تعداد ردیف‌های اکسل بیش از حد مجاز است." }
                         val r = row ?: mutableMapOf()
                         val max = (r.keys.maxOrNull() ?: -1)
                         rows.add((0..max).map { r[it].orEmpty() })
@@ -272,7 +307,11 @@ object MofidPortfolioImport {
             .replace('۰', '0').replace('۱', '1').replace('۲', '2')
             .replace('۳', '3').replace('۴', '4').replace('۵', '5')
             .replace('۶', '6').replace('۷', '7').replace('۸', '8')
-            .replace('۹', '9').replace('٬', ',').replace(",", "")
+            .replace('۹', '9')
+            .replace('٠', '0').replace('١', '1').replace('٢', '2')
+            .replace('٣', '3').replace('٤', '4').replace('٥', '5')
+            .replace('٦', '6').replace('٧', '7').replace('٨', '8').replace('٩', '9')
+            .replace('٬', ',').replace(",", "")
             .replace('٫', '.').trim()
         return normalized.toDoubleOrNull()?.takeIf { it.isFinite() } ?: 0.0
     }
