@@ -39,6 +39,7 @@ on:
       - ui/compact-on-demand-guidance
       - feature/iran-portfolio-autopilot-foundation
       - feature/iran-stock-paper-autopilot
+      - hardening/apk-signature-verification-stack
 
 concurrency:
   group: trademaster-apk-${{ github.ref }}
@@ -54,6 +55,12 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Run APK signature verifier tests
+        run: |
+          set -e
+          bash -n scripts/verify-apk-signature.sh
+          bash scripts/tests/verify-apk-signature.test.sh
 
       - name: Setup Java 17
         uses: actions/setup-java@v4
@@ -469,20 +476,22 @@ jobs:
           set -e
           cd "$PROJECT_DIR"
 
-          TEST_SOURCE="$GITHUB_WORKSPACE/app/src/test/java/com/trademaster/demo/IranBacktestMathTest.kt"
+          TEST_SOURCE_DIR="$GITHUB_WORKSPACE/app/src/test/java/com/trademaster/demo"
           TEST_DIR="app/src/test/java/com/trademaster/demo"
 
-          if [ ! -s "$TEST_SOURCE" ]; then
-            echo "ERROR: Expected unit test source is missing: $TEST_SOURCE"
+          if [ ! -d "$TEST_SOURCE_DIR" ] ||              ! compgen -G "$TEST_SOURCE_DIR/*Test.kt" > /dev/null; then
+            echo "ERROR: No Kotlin unit test sources were found."
             exit 1
           fi
 
           mkdir -p "$TEST_DIR"
-          cp "$TEST_SOURCE" "$TEST_DIR/IranBacktestMathTest.kt"
+          cp "$TEST_SOURCE_DIR"/*Test.kt "$TEST_DIR/"
 
           echo "===== TEST SOURCE CHECK ====="
           find app/src/test -type f -name '*Test.kt' -print
           test -s app/src/test/java/com/trademaster/demo/IranBacktestMathTest.kt
+          test -s app/src/test/java/com/trademaster/demo/RiskManagerTest.kt
+          test -s app/src/test/java/com/trademaster/demo/TechnicalIndicatorsTest.kt
 
           cat >> app/build.gradle <<'EOF'
 
@@ -525,8 +534,8 @@ jobs:
               skipped += int(root.attrib.get("skipped", 0))
 
           print(f"Unit test report: tests={tests}, failures={failures}, errors={errors}, skipped={skipped}")
-          if tests < 6 or failures or errors:
-              print("ERROR: Expected at least six executed unit tests with no failures.")
+          if tests < 20 or failures or errors:
+              print("ERROR: Expected at least twenty executed unit tests with no failures.")
               sys.exit(1)
           PY
 
@@ -567,9 +576,12 @@ jobs:
           echo "ERROR: Build failed after 3 attempts."
           exit 1
 
-      - name: Verify APK
+      - name: Verify APK signature and stable certificate
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
-          set -e
+          set -euo pipefail
 
           APK=$(find "$PROJECT_DIR/app/build/outputs/apk/debug" \
             -name "*.apk" | head -n 1)
@@ -579,7 +591,14 @@ jobs:
             exit 1
           fi
 
-          echo "APK created successfully:"
+          bash "$GITHUB_WORKSPACE/scripts/verify-apk-signature.sh" \
+            "$APK" \
+            "$KEYSTORE_FILE" \
+            "$ANDROID_KEYSTORE_PASSWORD" \
+            "$ANDROID_KEY_ALIAS" \
+            "$GITHUB_WORKSPACE/config/signing-cert.sha256"
+
+          echo "APK created and signature validated:"
           ls -lh "$APK"
 
       - name: Upload APK
