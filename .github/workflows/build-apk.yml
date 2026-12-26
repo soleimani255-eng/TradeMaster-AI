@@ -9,6 +9,7 @@ on:
   push:
     branches:
       - main
+      - hardening/apk-signature-verification
       - fix/kotlin-source-duplicates
       - feature/premium-splash-screen
       - fix/instant-splash-transition
@@ -53,6 +54,12 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Run APK signature verifier tests
+        run: |
+          set -e
+          bash -n scripts/verify-apk-signature.sh
+          bash scripts/tests/verify-apk-signature.test.sh
 
       - name: Setup Java 17
         uses: actions/setup-java@v4
