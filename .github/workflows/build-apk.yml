@@ -40,6 +40,7 @@ on:
       - feature/iran-portfolio-autopilot-foundation
       - feature/iran-stock-paper-autopilot
       - hardening/apk-signature-verification-stack
+      - fix/portfolio-cash-fee-validation
 
 concurrency:
   group: trademaster-apk-${{ github.ref }}

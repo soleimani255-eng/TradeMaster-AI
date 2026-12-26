@@ -16,6 +16,11 @@ import java.util.Locale
 enum class IranAssetType { STOCK, FUND }
 enum class IranPortfolioAction { BUY, SELL, DEPOSIT, WITHDRAW }
 
+internal fun portfolioFeeIsValid(action: IranPortfolioAction, amount: Double, fee: Double): Boolean {
+    if (!amount.isFinite() || amount <= 0.0 || !fee.isFinite() || fee < 0.0) return false
+    return (action != IranPortfolioAction.DEPOSIT && action != IranPortfolioAction.SELL) || fee < amount
+}
+
 data class IranPortfolioTransaction(
     val id: Long,
     val action: IranPortfolioAction,
@@ -134,6 +139,9 @@ object IranPortfolioManager {
         val amount = if (action == IranPortfolioAction.DEPOSIT || action == IranPortfolioAction.WITHDRAW)
             price else quantity * price
         if (!amount.isFinite() || !(amount + fee).isFinite()) return "مبلغ معامله خارج از محدوده معتبر است."
+        if (!portfolioFeeIsValid(action, amount, fee)) {
+            return "کارمزد باید معتبر باشد و از مبلغ واریز یا ارزش فروش کمتر باشد."
+        }
         if (action == IranPortfolioAction.BUY && amount + fee > current.cash + 0.000001) {
             return "موجودی نقدی کافی نیست. ابتدا واریز وجه را ثبت کنید."
         }
