@@ -52,6 +52,22 @@ if [[ ! "$EXPECTED_CERT_SHA256" =~ ^[0-9A-F]{64}$ ]]; then
   exit 1
 fi
 
+PINNED_CERT_SHA256="${ANDROID_SIGNING_CERT_SHA256:-}"
+if [[ ! "$PINNED_CERT_SHA256" =~ ^[0-9A-Fa-f]{64}$ ]]; then
+  echo "ERROR: GitHub repository variable ANDROID_SIGNING_CERT_SHA256 is missing or invalid." >&2
+  echo "Current stable keystore SHA-256: $EXPECTED_CERT_SHA256" >&2
+  echo "Set ANDROID_SIGNING_CERT_SHA256 to this fingerprint, then rerun the workflow." >&2
+  exit 1
+fi
+PINNED_CERT_SHA256="$(printf '%s' "$PINNED_CERT_SHA256" | tr '[:lower:]' '[:upper:]')"
+
+if [[ "$EXPECTED_CERT_SHA256" != "$PINNED_CERT_SHA256" ]]; then
+  echo "ERROR: The configured keystore has changed from the pinned signing certificate." >&2
+  echo "Pinned SHA-256:  $PINNED_CERT_SHA256" >&2
+  echo "Keystore SHA-256: $EXPECTED_CERT_SHA256" >&2
+  exit 1
+fi
+
 if ! APKSIGNER_OUTPUT="$("$APKSIGNER" verify --verbose --print-certs "$APK_PATH" 2>&1)"; then
   printf '%s\n' "$APKSIGNER_OUTPUT" >&2
   echo "ERROR: apksigner rejected the APK signature." >&2
@@ -76,9 +92,9 @@ if [[ ! "$ACTUAL_CERT_SHA256" =~ ^[0-9A-F]{64}$ ]]; then
   exit 1
 fi
 
-if [[ "$ACTUAL_CERT_SHA256" != "$EXPECTED_CERT_SHA256" ]]; then
-  echo "ERROR: APK signing certificate does not match the configured stable keystore." >&2
-  echo "Expected SHA-256: $EXPECTED_CERT_SHA256" >&2
+if [[ "$ACTUAL_CERT_SHA256" != "$PINNED_CERT_SHA256" ]]; then
+  echo "ERROR: APK signing certificate does not match the pinned stable certificate." >&2
+  echo "Expected SHA-256: $PINNED_CERT_SHA256" >&2
   echo "Actual SHA-256:   $ACTUAL_CERT_SHA256" >&2
   exit 1
 fi
