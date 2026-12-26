@@ -28,6 +28,41 @@ object IranDateFormatter {
     fun calendarLabel(context: Context): String =
         if (isJalali(context)) "هجری شمسی" else "میلادی"
 
+    /** Calendar-aware month key used by monthly performance reports. */
+    fun monthKey(context: Context, timestamp: Long): String =
+        format(context, timestamp, includeTime = false).substringBeforeLast("/")
+
+    /**
+     * Returns the current and preceding display-calendar month keys, newest first.
+     * Month arithmetic is calendar-neutral because both supported calendars have
+     * twelve months; only the year/month pair differs.
+     */
+    fun recentMonthKeys(
+        context: Context,
+        count: Int,
+        timestamp: Long = System.currentTimeMillis()
+    ): List<String> {
+        if (count <= 0 || timestamp <= 0L) return emptyList()
+        val calendar = Calendar.getInstance(tehran, Locale.US).apply { time = Date(timestamp) }
+        var year = calendar.get(Calendar.YEAR)
+        var month = calendar.get(Calendar.MONTH) + 1
+        val jalali = isJalali(context)
+        if (jalali) {
+            val converted = gregorianToJalali(year, month, calendar.get(Calendar.DAY_OF_MONTH))
+            year = converted[0]
+            month = converted[1]
+        }
+        return (0 until count).map {
+            val key = "%04d/%02d".format(Locale.US, year, month)
+            month--
+            if (month == 0) {
+                month = 12
+                year--
+            }
+            if (jalali) toPersianDigits(key) else key
+        }
+    }
+
     fun format(context: Context, timestamp: Long, includeTime: Boolean = true): String {
         if (timestamp <= 0L) return "نامشخص"
         val calendar = Calendar.getInstance(tehran, Locale.US).apply { time = Date(timestamp) }
