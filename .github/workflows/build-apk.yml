@@ -505,9 +505,12 @@ jobs:
           echo "ERROR: Build failed after 3 attempts."
           exit 1
 
-      - name: Verify APK
+      - name: Verify APK signature and stable certificate
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
-          set -e
+          set -euo pipefail
 
           APK=$(find "$PROJECT_DIR/app/build/outputs/apk/debug" \
             -name "*.apk" | head -n 1)
@@ -517,7 +520,13 @@ jobs:
             exit 1
           fi
 
-          echo "APK created successfully:"
+          bash "$GITHUB_WORKSPACE/scripts/verify-apk-signature.sh" \
+            "$APK" \
+            "$KEYSTORE_FILE" \
+            "$ANDROID_KEYSTORE_PASSWORD" \
+            "$ANDROID_KEY_ALIAS"
+
+          echo "APK created and signature validated:"
           ls -lh "$APK"
 
       - name: Upload APK
