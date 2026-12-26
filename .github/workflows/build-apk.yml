@@ -470,15 +470,16 @@ jobs:
           cd "$PROJECT_DIR"
 
           TEST_SOURCE_DIR="$GITHUB_WORKSPACE/app/src/test/java"
-          TEST_TARGET_DIR="$PROJECT_DIR/app/src/test/java"
+          TEST_TARGET_DIR="$PROJECT_DIR/app/src/test/kotlin"
 
-          if [ ! -d "$TEST_SOURCE_DIR" ]; then
-            echo "ERROR: Repository unit-test sources are missing"
+          if [ ! -f "$TEST_SOURCE_DIR/com/trademaster/demo/IranBacktestMathTest.kt" ]; then
+            echo "ERROR: Expected IranBacktestMathTest.kt is missing"
             exit 1
           fi
 
-          mkdir -p "$TEST_TARGET_DIR"
-          cp -R "$TEST_SOURCE_DIR/." "$TEST_TARGET_DIR/"
+          mkdir -p "$TEST_TARGET_DIR/com/trademaster/demo"
+          cp "$TEST_SOURCE_DIR/com/trademaster/demo/IranBacktestMathTest.kt" \
+            "$TEST_TARGET_DIR/com/trademaster/demo/IranBacktestMathTest.kt"
 
           cat >> app/build.gradle <<'EOF'
 
@@ -493,7 +494,32 @@ jobs:
             testDebugUnitTest \
             --stacktrace
 
-          echo "Deterministic Kotlin unit tests passed."
+          python3 - <<'PY'
+          import glob
+          import os
+          import sys
+          import xml.etree.ElementTree as ET
+
+          reports = glob.glob("app/build/test-results/testDebugUnitTest/TEST-*.xml")
+          if not reports:
+              print("ERROR: Gradle produced no unit-test XML reports")
+              sys.exit(1)
+
+          tests = failures = errors = skipped = 0
+          for report in reports:
+              root = ET.parse(report).getroot()
+              tests += int(root.attrib.get("tests", 0))
+              failures += int(root.attrib.get("failures", 0))
+              errors += int(root.attrib.get("errors", 0))
+              skipped += int(root.attrib.get("skipped", 0))
+
+          print(f"Unit test report: tests={tests}, failures={failures}, errors={errors}, skipped={skipped}")
+          if tests < 6 or failures or errors:
+              print("ERROR: Expected at least six executed unit tests with no failures.")
+              sys.exit(1)
+          PY
+
+          echo "All deterministic Kotlin unit tests executed and passed."
 
       - name: Build APK with automatic retry
         env:
