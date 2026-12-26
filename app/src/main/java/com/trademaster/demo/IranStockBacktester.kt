@@ -155,10 +155,16 @@ object IranStockBacktester {
             for (futureIndex in (index + 1)..lastExitIndex) {
                 val candle = candles[futureIndex]
 
-                // Measure peak-to-trough equity using each session's adverse intraday
-                // low, not only its closing price. This also captures drawdown on the
-                // session that eventually triggers a stop, target, or signal exit.
-                val adverseMark = candle.low * (1.0 - slip)
+                // Measure peak-to-trough equity using the adverse intraday mark.
+                // If a stop triggers, use its executable fill (open on a gap, otherwise
+                // the stop price); otherwise use the session low. This captures the
+                // exit session without pretending a gapped stop remained open all day.
+                val adverseRawMark = when {
+                    candle.open <= stopPrice -> candle.open
+                    candle.low <= stopPrice -> stopPrice
+                    else -> candle.low
+                }
+                val adverseMark = adverseRawMark * (1.0 - slip)
                 val markedNetProfit = IranBacktestMath.netProfit(
                     quantity, entryPrice, adverseMark, buyFeeRate, sellFeeRate
                 ) ?: return null
