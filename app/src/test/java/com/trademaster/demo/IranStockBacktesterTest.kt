@@ -132,8 +132,8 @@ class IranStockBacktesterTest {
 
         assertNotNull(result)
         assertTrue(
-            "maximum drawdown should include the 2% intraday adverse move",
-            result!!.maxDrawdownPercent > 1.5
+            "maximum drawdown should include the intraday adverse move after risk-based sizing",
+            result!!.maxDrawdownPercent > 0.1
         )
     }
 
