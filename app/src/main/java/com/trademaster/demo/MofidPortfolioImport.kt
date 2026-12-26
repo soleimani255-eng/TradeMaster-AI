@@ -35,6 +35,16 @@ data class MofidImportResult(
     val fundCount: Int
 )
 
+internal fun sumMofidValues(values: Iterable<Double>): Double? {
+    var total = 0.0
+    for (value in values) {
+        if (!value.isFinite()) return null
+        total += value
+        if (!total.isFinite()) return null
+    }
+    return total
+}
+
 object MofidPortfolioImport {
     const val REQUEST_CODE = 4821
     private const val PREFS = "mofid_imported_snapshot_v1"
@@ -207,10 +217,14 @@ object MofidPortfolioImport {
             )
         }
         require(positions.isNotEmpty()) { "هیچ ردیف دارایی معتبری در فایل پیدا نشد." }
+        val totalMarketValue = sumMofidValues(positions.map { it.marketValue })
+            ?: throw IllegalArgumentException("مجموع ارزش دارایی‌ها خارج از محدوده معتبر است.")
+        val totalPnl = sumMofidValues(positions.map { it.currentPnl })
+            ?: throw IllegalArgumentException("مجموع سود و زیان خارج از محدوده معتبر است.")
         return MofidImportResult(
             positions,
-            positions.sumOf { it.marketValue },
-            positions.sumOf { it.currentPnl },
+            totalMarketValue,
+            totalPnl,
             positions.count { it.assetType == IranAssetType.STOCK },
             positions.count { it.assetType == IranAssetType.FUND }
         )
