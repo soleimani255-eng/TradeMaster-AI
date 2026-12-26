@@ -470,7 +470,7 @@ jobs:
           cd "$PROJECT_DIR"
 
           TEST_SOURCE="$GITHUB_WORKSPACE/app/src/test/java/com/trademaster/demo/IranBacktestMathTest.kt"
-          TEST_DIR="$PROJECT_DIR/app/src/test/java/com/trademaster/demo"
+          TEST_DIR="app/src/test/java/com/trademaster/demo"
 
           if [ ! -s "$TEST_SOURCE" ]; then
             echo "ERROR: Expected unit test source is missing: $TEST_SOURCE"
