@@ -87,3 +87,4 @@ class IranPortfolioCashValidationTest {
         )
         assertFalse(portfolioSummaryHasFiniteValues(summary))
     }
+}
