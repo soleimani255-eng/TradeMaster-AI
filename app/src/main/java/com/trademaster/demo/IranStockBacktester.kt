@@ -154,6 +154,26 @@ object IranStockBacktester {
             val lastExitIndex = min(candles.lastIndex, index + maxHoldingSessions)
             for (futureIndex in (index + 1)..lastExitIndex) {
                 val candle = candles[futureIndex]
+
+                // Measure peak-to-trough equity using the adverse intraday mark.
+                // If a stop triggers, use its executable fill (open on a gap, otherwise
+                // the stop price); otherwise use the session low. This captures the
+                // exit session without pretending a gapped stop remained open all day.
+                val adverseRawMark = when {
+                    candle.open <= stopPrice -> candle.open
+                    candle.low <= stopPrice -> stopPrice
+                    else -> candle.low
+                }
+                val adverseMark = adverseRawMark * (1.0 - slip)
+                val markedNetProfit = IranBacktestMath.netProfit(
+                    quantity, entryPrice, adverseMark, buyFeeRate, sellFeeRate
+                ) ?: return null
+                val markedEquity = cash + markedNetProfit
+                peakEquity = max(peakEquity, markedEquity)
+                val markedDrawdown = IranBacktestMath.drawdownPercent(peakEquity, markedEquity)
+                    ?: return null
+                maxDrawdown = max(maxDrawdown, markedDrawdown)
+
                 // Conservative gap handling and stop-first ordering.
                 if (candle.open <= stopPrice || candle.low <= stopPrice) {
                     rawExit = if (candle.open <= stopPrice) candle.open else stopPrice
@@ -187,17 +207,6 @@ object IranStockBacktester {
                     reason = "تغییر سیگنال"
                     break
                 }
-                // Mark the open position to conservative net liquidation value each session.
-                // This captures intra-trade drawdown rather than measuring it only at exits.
-                val markedExit = candle.close * (1.0 - slip)
-                val markedNetProfit = IranBacktestMath.netProfit(
-                    quantity, entryPrice, markedExit, buyFeeRate, sellFeeRate
-                ) ?: return null
-                val markedEquity = cash + markedNetProfit
-                peakEquity = max(peakEquity, markedEquity)
-                val markedDrawdown = IranBacktestMath.drawdownPercent(peakEquity, markedEquity)
-                    ?: return null
-                maxDrawdown = max(maxDrawdown, markedDrawdown)
             }
             if (exitIndex < 0) {
                 exitIndex = lastExitIndex
