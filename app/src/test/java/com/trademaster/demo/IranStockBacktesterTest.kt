@@ -122,6 +122,22 @@ class IranStockBacktesterTest {
     }
 
     @Test
+    fun intradayLowContributesToMaximumDrawdownEvenWhenSessionClosesHigher() {
+        val data = candles(120) { 1_000.0 + it * 10.0 }.toMutableList()
+        val entryCandle = data[55]
+        val estimatedEntry = entryCandle.open * (1.0 + 0.0015)
+        data[55] = entryCandle.copy(low = estimatedEntry * 0.98)
+
+        val result = run(data)
+
+        assertNotNull(result)
+        assertTrue(
+            "maximum drawdown should include the intraday adverse move after risk-based sizing",
+            result!!.maxDrawdownPercent > 0.1
+        )
+    }
+
+    @Test
     fun duplicateDatesAndMalformedCandlesAreRejected() {
         val valid = candles(120) { 1_000.0 + it * 10.0 }
         assertNull(run(valid + valid[10]))
