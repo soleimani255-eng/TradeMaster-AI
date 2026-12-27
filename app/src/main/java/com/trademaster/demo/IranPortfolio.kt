@@ -58,6 +58,23 @@ data class IranPortfolioSummary(
     val holdings: List<IranPortfolioHolding>
 )
 
+internal fun portfolioSummaryHasFiniteValues(summary: IranPortfolioSummary): Boolean {
+    val totals = listOf(
+        summary.cash, summary.holdingsValue, summary.totalAssets,
+        summary.realizedPnl, summary.unrealizedPnl, summary.totalFees,
+        summary.netContributions, summary.totalPnl
+    )
+    if (totals.any { !it.isFinite() }) return false
+    if (summary.returnPercent?.isFinite() == false) return false
+    return summary.holdings.all { holding ->
+        listOf(
+            holding.quantity, holding.averageCost, holding.lastPrice,
+            holding.allocationPercent, holding.costValue, holding.marketValue,
+            holding.unrealizedPnl
+        ).all { it.isFinite() }
+    }
+}
+
 object IranPortfolioManager {
     private const val PREFS = "iran_portfolio_v1"
     private const val TRANSACTIONS = "transactions"
@@ -136,6 +153,9 @@ object IranPortfolioManager {
 
         val existing = readTransactions(context)
         val current = calculate(context, existing)
+        if (!portfolioSummaryHasFiniteValues(current)) {
+            return "محاسبات فعلی پرتفوی از محدوده عددی معتبر خارج است؛ ابتدا سوابق تراکنش‌ها را بررسی کنید."
+        }
         val amount = if (action == IranPortfolioAction.DEPOSIT || action == IranPortfolioAction.WITHDRAW)
             price else quantity * price
         if (!amount.isFinite() || !(amount + fee).isFinite()) return "مبلغ معامله خارج از محدوده معتبر است."
@@ -169,6 +189,9 @@ object IranPortfolioManager {
                 timestamp = now
             )
         )
+        if (!portfolioSummaryHasFiniteValues(calculate(context, existing))) {
+            return "این تراکنش باعث سرریز محاسبات پرتفوی می‌شود و ذخیره نشد."
+        }
         return if (saveTransactions(context, existing)) null
         else "ذخیره تراکنش در حافظه انجام نشد؛ دوباره بررسی کنید."
     }
