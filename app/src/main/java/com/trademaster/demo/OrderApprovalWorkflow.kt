@@ -90,17 +90,7 @@ object OrderApprovalStore {
         limitPrice: Double
     ): String? {
         val cleanSymbol = symbol.trim().uppercase(Locale.ROOT)
-        if (!cleanSymbol.matches(Regex("[\\p{L}\\p{N}._-]{1,24}"))) {
-            return "نماد معتبر نیست؛ حروف فارسی یا لاتین، عدد و . _ - مجاز است."
-        }
-        if (!quantity.isFinite() || quantity <= 0.0 ||
-            !limitPrice.isFinite() || limitPrice <= 0.0) {
-            return "تعداد و قیمت باید عددی مثبت و معتبر باشند."
-        }
-        val notional = quantity * limitPrice
-        if (!notional.isFinite() || notional <= 0.0) {
-            return "ارزش سفارش خارج از محدوده معتبر است."
-        }
+        OrderDraftValidator.validate(cleanSymbol, quantity, limitPrice)?.let { return it }
         val items = read(context)
         items.add(
             OrderDraft(
@@ -233,9 +223,8 @@ class OrderApprovalScreen(
                         val q = quantity.text.toString().trim().replace(',', '.').toDoubleOrNull()
                         val p = price.text.toString().trim().replace(',', '.').toDoubleOrNull()
                         val symbolValue = symbol.text.toString().trim().uppercase(Locale.ROOT)
-                        if (!symbolValue.matches(Regex("[\\p{L}\\p{N}._-]{1,24}")) ||
-                            q == null || p == null || !q.isFinite() || !p.isFinite() ||
-                            q <= 0.0 || p <= 0.0 || !(q * p).isFinite()) {
+                        if (q == null || p == null ||
+                            OrderDraftValidator.validate(symbolValue, q, p) != null) {
                             Toast.makeText(activity, "نماد، تعداد یا قیمت معتبر نیست.", Toast.LENGTH_LONG).show()
                             return@setOnClickListener
                         }
