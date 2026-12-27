@@ -311,8 +311,13 @@ class TradeScreen(
                 trade.profitLoss.toString(),
                 trade.fees.toString(),
                 trade.netProfitLoss.toString(),
-                csv(trade.date),
-                if (trade.closedAtMillis > 0L) trade.closedAtMillis.toString() else ""
+                csv(
+                    if (trade.id > 0L) IranDateFormatter.format(activity, trade.id)
+                    else trade.date
+                ),
+                if (trade.closedAtMillis > 0L) {
+                    csv(IranDateFormatter.format(activity, trade.closedAtMillis))
+                } else ""
             ).joinToString(",")
         }
 
