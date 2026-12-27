@@ -33,3 +33,58 @@ class IranPortfolioCashValidationTest {
         assertFalse(portfolioFeeIsValid(IranPortfolioAction.BUY, 1000.0, -1.0))
     }
 }
+
+    @Test
+    fun summaryRejectsOverflowedPortfolioTotals() {
+        val summary = IranPortfolioSummary(
+            cash = Double.POSITIVE_INFINITY,
+            holdingsValue = 0.0,
+            totalAssets = Double.POSITIVE_INFINITY,
+            realizedPnl = 0.0,
+            unrealizedPnl = 0.0,
+            totalFees = 0.0,
+            netContributions = 0.0,
+            totalPnl = 0.0,
+            returnPercent = null,
+            holdings = emptyList()
+        )
+        assertFalse(portfolioSummaryHasFiniteValues(summary))
+    }
+
+    @Test
+    fun summaryAcceptsFiniteValuesAndNegativePnl() {
+        val summary = IranPortfolioSummary(
+            cash = 100.0,
+            holdingsValue = 200.0,
+            totalAssets = 300.0,
+            realizedPnl = -10.0,
+            unrealizedPnl = -5.0,
+            totalFees = 2.0,
+            netContributions = 315.0,
+            totalPnl = -15.0,
+            returnPercent = -4.7619,
+            holdings = listOf(
+                IranPortfolioHolding("TEST", IranAssetType.STOCK, 2.0, 100.0, 97.5, 66.6667)
+            )
+        )
+        assertTrue(portfolioSummaryHasFiniteValues(summary))
+    }
+
+    @Test
+    fun summaryRejectsNonFiniteHoldingValuation() {
+        val summary = IranPortfolioSummary(
+            cash = 100.0,
+            holdingsValue = 0.0,
+            totalAssets = 100.0,
+            realizedPnl = 0.0,
+            unrealizedPnl = 0.0,
+            totalFees = 0.0,
+            netContributions = 100.0,
+            totalPnl = 0.0,
+            returnPercent = 0.0,
+            holdings = listOf(
+                IranPortfolioHolding("TEST", IranAssetType.STOCK, Double.MAX_VALUE, 2.0, 2.0)
+            )
+        )
+        assertFalse(portfolioSummaryHasFiniteValues(summary))
+    }
