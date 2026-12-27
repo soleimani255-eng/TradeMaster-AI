@@ -15,6 +15,7 @@ import android.widget.TextView
 import android.widget.Toast
 import java.util.Locale
 import java.util.Calendar
+import java.util.TimeZone
 import java.text.SimpleDateFormat
 import java.util.Date
 import kotlin.math.abs
@@ -235,12 +236,11 @@ class TradeScreen(
         val knownCloseTimes = closedTrades.filter { it.closedAtMillis > 0L }
         if (knownCloseTimes.isEmpty()) return
 
-        val calendar = Calendar.getInstance()
+        val calendar = Calendar.getInstance(TimeZone.getTimeZone("Asia/Tehran"), Locale.US)
         calendar.set(Calendar.HOUR_OF_DAY, 0)
         calendar.set(Calendar.MINUTE, 0)
         calendar.set(Calendar.SECOND, 0)
         calendar.set(Calendar.MILLISECOND, 0)
-        val dateFormat = SimpleDateFormat("MM/dd", Locale.getDefault())
         val lines = (6 downTo 0).map { offset ->
             val day = (calendar.clone() as Calendar).apply {
                 add(Calendar.DAY_OF_YEAR, -offset)
@@ -253,7 +253,7 @@ class TradeScreen(
                 it.closedAtMillis >= start && it.closedAtMillis < end
             }
             val pnl = dailyTrades.sumOf { it.netProfitLoss }
-            "${dateFormat.format(Date(start))}: ${formatMoney(pnl)} | ${dailyTrades.size} معامله"
+            "${IranDateFormatter.format(activity, start, includeTime = false)}: ${formatMoney(pnl)} | ${dailyTrades.size} معامله"
         }
         addCard("عملکرد ۷ روز اخیر", lines.joinToString("\n"))
     }
@@ -263,29 +263,15 @@ class TradeScreen(
         val knownCloseTimes = closedTrades.filter { it.closedAtMillis > 0L }
         if (knownCloseTimes.isEmpty()) return
 
-        val monthFormat = SimpleDateFormat("yyyy/MM", Locale.US)
-        val calendar = Calendar.getInstance()
-        calendar.set(Calendar.DAY_OF_MONTH, 1)
-        calendar.set(Calendar.HOUR_OF_DAY, 0)
-        calendar.set(Calendar.MINUTE, 0)
-        calendar.set(Calendar.SECOND, 0)
-        calendar.set(Calendar.MILLISECOND, 0)
-
-        val lines = (5 downTo 0).map { offset ->
-            val month = (calendar.clone() as Calendar).apply {
-                add(Calendar.MONTH, -offset)
-            }
-            val start = month.timeInMillis
-            val end = (month.clone() as Calendar).apply {
-                add(Calendar.MONTH, 1)
-            }.timeInMillis
+        val monthKeys = IranDateFormatter.recentMonthKeys(activity, 6).asReversed()
+        val lines = monthKeys.map { key ->
             val monthTrades = knownCloseTimes.filter {
-                it.closedAtMillis >= start && it.closedAtMillis < end
+                IranDateFormatter.monthKey(activity, it.closedAtMillis) == key
             }
             val net = monthTrades.sumOf { it.netProfitLoss }
             val wins = monthTrades.count { it.netProfitLoss > 0.0 }
             val losses = monthTrades.count { it.netProfitLoss < 0.0 }
-            "${monthFormat.format(Date(start))}: ${formatMoney(net)} | " +
+            "$key: ${formatMoney(net)} | " +
                 "${monthTrades.size} معامله | سودده: $wins | زیان‌ده: $losses"
         }
 
@@ -592,14 +578,15 @@ class TradeScreen(
                 append("کارمزد ثبت‌شده: ${formatMoney(trade.fees)}\n")
                 append("سود و زیان خالص: ${formatMoney(trade.netProfitLoss)}\n")
                 if (trade.closedAtMillis > 0L) {
-                    val closeDate = SimpleDateFormat("yyyy/MM/dd - HH:mm", Locale.getDefault()).format(Date(trade.closedAtMillis))
+                    val closeDate = IranDateFormatter.format(activity, trade.closedAtMillis)
                     val holdingHours = ((trade.closedAtMillis - trade.id).coerceAtLeast(0L)) / 3_600_000L
                     append("زمان خروج: $closeDate\n")
                     append("مدت نگهداری: $holdingHours ساعت\n")
                 }
             }
 
-            append("زمان ثبت: ${trade.date}")
+            val openedAt = if (trade.id > 0L) IranDateFormatter.format(activity, trade.id) else trade.date
+            append("زمان ثبت: $openedAt")
         }
 
         addCard(trade.symbol, message)
