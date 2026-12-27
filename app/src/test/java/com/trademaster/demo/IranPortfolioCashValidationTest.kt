@@ -32,7 +32,6 @@ class IranPortfolioCashValidationTest {
         assertFalse(portfolioFeeIsValid(IranPortfolioAction.BUY, 1000.0, Double.POSITIVE_INFINITY))
         assertFalse(portfolioFeeIsValid(IranPortfolioAction.BUY, 1000.0, -1.0))
     }
-}
 
     @Test
     fun summaryRejectsOverflowedPortfolioTotals() {
