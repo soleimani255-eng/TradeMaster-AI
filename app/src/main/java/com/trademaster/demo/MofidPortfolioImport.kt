@@ -45,6 +45,21 @@ internal fun sumMofidValues(values: Iterable<Double>): Double? {
     return total
 }
 
+internal fun parseMofidNumber(raw: String): Double? {
+    if (raw.isBlank()) return null
+    val normalized = raw
+        .replace('۰', '0').replace('۱', '1').replace('۲', '2')
+        .replace('۳', '3').replace('۴', '4').replace('۵', '5')
+        .replace('۶', '6').replace('۷', '7').replace('۸', '8')
+        .replace('۹', '9')
+        .replace('٠', '0').replace('١', '1').replace('٢', '2')
+        .replace('٣', '3').replace('٤', '4').replace('٥', '5')
+        .replace('٦', '6').replace('٧', '7').replace('٨', '8').replace('٩', '9')
+        .replace('٬', ',').replace(",", "")
+        .replace('٫', '.').trim()
+    return normalized.toDoubleOrNull()?.takeIf { it.isFinite() }
+}
+
 object MofidPortfolioImport {
     const val REQUEST_CODE = 4821
     private const val PREFS = "mofid_imported_snapshot_v1"
@@ -197,13 +212,27 @@ object MofidPortfolioImport {
         fun value(row: List<String>, index: Int): String = row.getOrNull(index)?.trim().orEmpty()
         val positions = rows.drop(1).mapNotNull { row ->
             val symbol = value(row, symbolCol)
-            val qty = number(value(row, qtyCol))
-            val lastPrice = number(value(row, priceCol))
-            val marketValue = number(value(row, valueCol))
-            if (symbol.isBlank() || qty <= 0.0 || lastPrice <= 0.0 || marketValue <= 0.0) {
-                return@mapNotNull null
+            if (symbol.isBlank()) return@mapNotNull null
+            val qty = parseMofidNumber(value(row, qtyCol))
+                ?: throw IllegalArgumentException("تعداد دارایی برای نماد $symbol خالی یا نامعتبر است.")
+            val lastPrice = parseMofidNumber(value(row, priceCol))
+                ?: throw IllegalArgumentException("آخرین قیمت برای نماد $symbol خالی یا نامعتبر است.")
+            val marketValue = parseMofidNumber(value(row, valueCol))
+                ?: throw IllegalArgumentException("ارزش فعلی برای نماد $symbol خالی یا نامعتبر است.")
+            val currentPnl = parseMofidNumber(value(row, pnlCol))
+                ?: throw IllegalArgumentException("سود و زیان فعلی برای نماد $symbol خالی یا نامعتبر است.")
+            require(qty > 0.0 && lastPrice > 0.0 && marketValue > 0.0) {
+                "تعداد، قیمت و ارزش فعلی برای نماد $symbol باید مثبت باشند."
             }
             val desc = value(row, descCol)
+            val pnlPercentRaw = if (pctCol >= 0) value(row, pctCol) else ""
+            val avgPriceRaw = if (avgCol >= 0) value(row, avgCol) else ""
+            val pnlPercent = if (pnlPercentRaw.isBlank()) 0.0 else
+                parseMofidNumber(pnlPercentRaw)
+                    ?: throw IllegalArgumentException("درصد سود و زیان برای نماد $symbol نامعتبر است.")
+            val averageBuyPrice = if (avgPriceRaw.isBlank()) 0.0 else
+                parseMofidNumber(avgPriceRaw)
+                    ?: throw IllegalArgumentException("قیمت میانگین خرید برای نماد $symbol نامعتبر است.")
             MofidImportedPosition(
                 symbol = symbol,
                 description = desc,
@@ -211,9 +240,9 @@ object MofidPortfolioImport {
                 quantity = qty,
                 lastPrice = lastPrice,
                 marketValue = marketValue,
-                currentPnl = number(value(row, pnlCol)),
-                pnlPercent = if (pctCol >= 0) number(value(row, pctCol)) else 0.0,
-                averageBuyPrice = if (avgCol >= 0) number(value(row, avgCol)) else 0.0
+                currentPnl = currentPnl,
+                pnlPercent = pnlPercent,
+                averageBuyPrice = averageBuyPrice
             )
         }
         require(positions.isNotEmpty()) { "هیچ ردیف دارایی معتبری در فایل پیدا نشد." }
@@ -314,20 +343,6 @@ object MofidPortfolioImport {
         var value = 0
         letters.forEach { value = value * 26 + (it - 'A' + 1) }
         return value - 1
-    }
-
-    private fun number(raw: String): Double {
-        val normalized = raw
-            .replace('۰', '0').replace('۱', '1').replace('۲', '2')
-            .replace('۳', '3').replace('۴', '4').replace('۵', '5')
-            .replace('۶', '6').replace('۷', '7').replace('۸', '8')
-            .replace('۹', '9')
-            .replace('٠', '0').replace('١', '1').replace('٢', '2')
-            .replace('٣', '3').replace('٤', '4').replace('٥', '5')
-            .replace('٦', '6').replace('٧', '7').replace('٨', '8').replace('٩', '9')
-            .replace('٬', ',').replace(",", "")
-            .replace('٫', '.').trim()
-        return normalized.toDoubleOrNull()?.takeIf { it.isFinite() } ?: 0.0
     }
 
     private fun fmt(value: Double): String =
