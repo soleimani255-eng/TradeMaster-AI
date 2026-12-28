@@ -20,7 +20,7 @@ class IranPortfolioAutomationInputTest {
     @Test
     fun treatsThreeDigitCommaGroupsAsThousands() {
         assertEquals(1000.0, parsePortfolioAutomationDecimal("۱,۰۰۰")!!, 0.000001)
-        assertNull(parsePortfolioAutomationInteger("۱,۰۰۰"))
+        assertEquals(1000, parsePortfolioAutomationInteger("۱,۰۰۰"))
     }
 
     @Test
