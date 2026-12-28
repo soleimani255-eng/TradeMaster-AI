@@ -216,6 +216,7 @@ object IranPortfolioManager {
     fun updateLastPrice(context: Context, symbol: String, assetType: IranAssetType, price: Double): Boolean {
         if (symbol.isBlank() || !price.isFinite() || price <= 0.0) return false
         val key = "${assetType.name}:${symbol.trim().uppercase(Locale.ROOT)}"
+        val prices = readPrices(context)
         prices.put(key, price)
         val timestamps = try {
             JSONObject(prefs(context).getString(PRICE_TIMESTAMPS, "{}"))
