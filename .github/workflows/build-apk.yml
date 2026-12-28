@@ -487,13 +487,13 @@ jobs:
           TEST_SOURCE_DIR="$GITHUB_WORKSPACE/app/src/test/java/com/trademaster/demo"
           TEST_DIR="app/src/test/java/com/trademaster/demo"
 
-          if [ ! -d "$TEST_SOURCE_DIR" ] ||              ! compgen -G "$TEST_SOURCE_DIR/*Test.kt" > /dev/null; then
+          if [ ! -d "$TEST_SOURCE_DIR" ] ||              ! compgen -G "$TEST_SOURCE_DIR/*Test*.kt" > /dev/null; then
             echo "ERROR: No Kotlin unit test sources were found."
             exit 1
           fi
 
           mkdir -p "$TEST_DIR"
-          cp "$TEST_SOURCE_DIR"/*Test.kt "$TEST_DIR/"
+          cp "$TEST_SOURCE_DIR"/*Test*.kt "$TEST_DIR/"
 
           echo "===== TEST SOURCE CHECK ====="
           find app/src/test -type f -name '*Test.kt' -print
