@@ -63,6 +63,18 @@ object IranDateFormatter {
         }
     }
 
+    /** Parses legacy signal timestamps in Tehran time, independent of device locale/time zone. */
+    fun parseLegacySignalTimestamp(value: String): Long? {
+        if (value.isBlank()) return null
+        val parser = java.text.SimpleDateFormat("yyyy/MM/dd - HH:mm:ss", Locale.US).apply {
+            isLenient = false
+            timeZone = tehran
+        }
+        val position = java.text.ParsePosition(0)
+        val parsed = parser.parse(value, position) ?: return null
+        return parsed.time.takeIf { position.index == value.length && position.errorIndex < 0 }
+    }
+
     fun format(context: Context, timestamp: Long, includeTime: Boolean = true): String {
         if (timestamp <= 0L) return "نامشخص"
         val calendar = Calendar.getInstance(tehran, Locale.US).apply { time = Date(timestamp) }
