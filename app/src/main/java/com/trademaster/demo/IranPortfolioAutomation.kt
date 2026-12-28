@@ -19,13 +19,24 @@ import java.util.Locale
  * It deliberately has no broker order-submission capability.
  */
 internal fun parsePortfolioAutomationDecimal(raw: String): Double? {
-    val normalized = buildString {
+    val digitsNormalized = buildString {
         raw.trim().forEach { ch ->
             when (ch) {
                 in '۰'..'۹' -> append(('0'.code + (ch.code - '۰'.code)).toChar())
                 in '٠'..'٩' -> append(('0'.code + (ch.code - '٠'.code)).toChar())
+                else -> append(ch)
+            }
+        }
+    }
+    val commaIsGrouping = !digitsNormalized.contains('.') &&
+        !digitsNormalized.contains('٫') &&
+        Regex("[+-]?[0-9]{1,3},[0-9]{3}").matches(digitsNormalized)
+    val normalized = buildString {
+        digitsNormalized.forEach { ch ->
+            when (ch) {
                 '٬' -> Unit
-                '٫', ',' -> append('.')
+                ',' -> if (!commaIsGrouping) append('.')
+                '٫' -> append('.')
                 else -> append(ch)
             }
         }
