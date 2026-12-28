@@ -28,4 +28,21 @@ class IranPortfolioNumberParsingTest {
         assertNull(parsePortfolioNumber("NaN"))
         assertNull(parsePortfolioNumber("Infinity"))
     }
+
+    @Test
+    fun priceFreshnessAcceptsRecentTimestampWithinThreeDays() {
+        val now = 1_800_000_000_000L
+        assertEquals(true, portfolioPriceIsFresh(now - 72L * 60L * 60L * 1000L, now))
+        assertEquals(true, portfolioPriceIsFresh(now - 60L * 60L * 1000L, now))
+    }
+
+    @Test
+    fun priceFreshnessRejectsMissingOldFutureAndInvalidTimestamps() {
+        val now = 1_800_000_000_000L
+        assertEquals(false, portfolioPriceIsFresh(null, now))
+        assertEquals(false, portfolioPriceIsFresh(0L, now))
+        assertEquals(false, portfolioPriceIsFresh(now - 72L * 60L * 60L * 1000L - 1L, now))
+        assertEquals(false, portfolioPriceIsFresh(now + 1L, now))
+        assertEquals(false, portfolioPriceIsFresh(now - 1L, now, 0L))
+    }
 }

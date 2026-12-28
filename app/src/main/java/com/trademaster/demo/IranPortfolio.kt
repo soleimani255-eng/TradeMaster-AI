@@ -21,6 +21,16 @@ internal fun portfolioFeeIsValid(action: IranPortfolioAction, amount: Double, fe
     return (action != IranPortfolioAction.DEPOSIT && action != IranPortfolioAction.SELL) || fee < amount
 }
 
+internal fun portfolioPriceIsFresh(
+    updatedAtMillis: Long?,
+    nowMillis: Long,
+    maxAgeMillis: Long = 72L * 60L * 60L * 1000L
+): Boolean {
+    if (updatedAtMillis == null || updatedAtMillis <= 0L || nowMillis <= 0L || maxAgeMillis <= 0L) return false
+    if (updatedAtMillis > nowMillis) return false
+    return nowMillis - updatedAtMillis <= maxAgeMillis
+}
+
 data class IranPortfolioTransaction(
     val id: Long,
     val action: IranPortfolioAction,
@@ -246,6 +256,20 @@ object IranPortfolioManager {
         return readPrices(context).has(key)
     }
 
+    fun isPriceFresh(
+        context: Context,
+        symbol: String,
+        assetType: IranAssetType,
+        nowMillis: Long = System.currentTimeMillis()
+    ): Boolean {
+        val key = "${assetType.name}:${symbol.trim().uppercase(Locale.ROOT)}"
+        val timestamps = try {
+            JSONObject(prefs(context).getString(PRICE_TIMESTAMPS, "{}"))
+        } catch (_: Exception) { JSONObject() }
+        val updatedAt = timestamps.optLong(key, 0L).takeIf { it > 0L }
+        return portfolioPriceIsFresh(updatedAt, nowMillis)
+    }
+
     private fun calculate(
         context: Context,
         transactions: List<IranPortfolioTransaction>
@@ -399,7 +423,13 @@ class IranPortfolioScreen(
         if (holdings.isEmpty()) addText("هنوز دارایی یا معامله‌ای ثبت نشده است.")
         holdings.forEach { item ->
             val type = if (item.assetType == IranAssetType.STOCK) "سهام" else "صندوق"
-            val priceLabel = if (IranPortfolioManager.hasUpdatedPrice(context, item.symbol, item.assetType)) "آخرین قیمت ثبت‌شده" else "قیمت مبنا (هنوز قیمت بازار ثبت نشده)"
+            val priceLabel = when {
+                !IranPortfolioManager.hasUpdatedPrice(context, item.symbol, item.assetType) ->
+                    "قیمت مبنا (هنوز قیمت بازار ثبت نشده)"
+                IranPortfolioManager.isPriceFresh(context, item.symbol, item.assetType) ->
+                    "آخرین قیمت ثبت‌شده"
+                else -> "قیمت ثبت‌شده قدیمی است؛ به‌روزرسانی لازم است"
+            }
             val priceTime = item.lastPriceUpdatedAt?.let {
                 "زمان ثبت قیمت: ${IranDateFormatter.format(context, it)}"
             } ?: "زمان ثبت قیمت: نامشخص"
