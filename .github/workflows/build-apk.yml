@@ -11,6 +11,7 @@ on:
       - main
       - fix/mofid-import-numeric-validation
       - fix/portfolio-price-freshness-locale
+      - fix/persian-risk-settings-input
       - fix/legacy-signal-date-timezone
       - rebase/reliability-domain-regression-suite
       - fix/trade-csv-calendar-dates
