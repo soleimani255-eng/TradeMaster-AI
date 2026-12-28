@@ -29,7 +29,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
-import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
@@ -1062,10 +1061,7 @@ class MainActivity : Activity() {
                 val signalDate = when {
                     savedAt > 0L -> IranDateFormatter.format(this@MainActivity, savedAt)
                     legacyDate.isNotBlank() -> {
-                        val legacyTime = try {
-                            SimpleDateFormat("yyyy/MM/dd - HH:mm:ss", Locale.getDefault())
-                                .parse(legacyDate)?.time ?: 0L
-                        } catch (_: Exception) { 0L }
+                        val legacyTime = IranDateFormatter.parseLegacySignalTimestamp(legacyDate) ?: 0L
                         if (legacyTime > 0L) IranDateFormatter.format(this@MainActivity, legacyTime)
                         else legacyDate
                     }
