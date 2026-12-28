@@ -275,18 +275,22 @@ object IranStockPaperAutopilot {
             } else retained.put(p)
         }
 
-        var equity = cash + (0 until unsettled.length()).sumOf { i ->
-            unsettled.optJSONObject(i)?.optDouble("net_amount") ?: 0.0
+        fun calculateEquity(): Double {
+            var value = cash + (0 until unsettled.length()).sumOf { i ->
+                unsettled.optJSONObject(i)?.optDouble("net_amount") ?: 0.0
+            }
+            for (i in 0 until retained.length()) {
+                val p = retained.optJSONObject(i) ?: continue
+                val markedGross = p.optDouble("qty") * IranPaperExecutionModel.sellFill(context, p.optDouble("last"))
+                val markedFee = IranPaperExecutionModel.fee(markedGross, IranPaperExecutionModel.sellFeeRate(context))
+                value += (markedGross - markedFee).coerceAtLeast(0.0)
+            }
+            return value
         }
-        for (i in 0 until retained.length()) {
-            val p = retained.optJSONObject(i) ?: continue
-            val markedGross = p.optDouble("qty") * IranPaperExecutionModel.sellFill(context, p.optDouble("last"))
-            val markedFee = IranPaperExecutionModel.fee(markedGross, IranPaperExecutionModel.sellFeeRate(context))
-            equity += (markedGross - markedFee).coerceAtLeast(0.0)
-        }
+        var equity = calculateEquity()
         if (ledger.optString("day") != today()) startEquity = equity
-        val dailyDrawdown = if (startEquity > 0.0) ((startEquity - equity) / startEquity) * 100.0 else 100.0
-        val dailyLimitReached = dailyDrawdown >= settings.dailyLossLimitPercent
+        var dailyDrawdown = IranBacktestMath.drawdownPercent(startEquity, equity) ?: 100.0
+        var dailyLimitReached = dailyDrawdown >= settings.dailyLossLimitPercent
 
         if (!dailyLimitReached && tradesToday < settings.maxDailyTrades &&
             retained.length() < settings.maxConcurrentPositions) {
@@ -305,14 +309,36 @@ object IranStockPaperAutopilot {
                 val stop = price * 0.965
                 val target = price * 1.07
                 val feeRate = IranPaperExecutionModel.buyFeeRate(context)
+                val sellFeeRate = IranPaperExecutionModel.sellFeeRate(context)
+                val slippageRate = IranPaperExecutionModel.slippageRate(context)
+                val openStopRisk = (0 until retained.length()).sumOf { idx ->
+                    val p = retained.optJSONObject(idx) ?: return@sumOf 0.0
+                    IranBacktestMath.positionStopRisk(
+                        quantity = p.optDouble("qty"),
+                        currentPrice = p.optDouble("last"),
+                        stopPrice = p.optDouble("stop"),
+                        sellFeeRate = sellFeeRate,
+                        slippageRatePerSide = slippageRate
+                    ) ?: Double.POSITIVE_INFINITY
+                }
+                val remainingRiskBudget = IranBacktestMath.remainingDailyRiskBudget(
+                    startEquity = startEquity,
+                    currentEquity = equity,
+                    dailyLossLimitPercent = settings.dailyLossLimitPercent,
+                    openStopRisk = openStopRisk
+                ) ?: 0.0
+                val allowedRiskPercent = minOf(
+                    settings.riskPerTradePercent,
+                    if (equity > 0.0) remainingRiskBudget / equity * 100.0 else 0.0
+                )
                 val riskSizing = IranBacktestMath.sizePosition(
                     cash = equity,
-                    riskPercent = settings.riskPerTradePercent,
+                    riskPercent = allowedRiskPercent,
                     entryPrice = price,
                     stopPrice = stop,
                     buyFeeRate = feeRate,
-                    sellFeeRate = IranPaperExecutionModel.sellFeeRate(context),
-                    slippageRatePerSide = IranPaperExecutionModel.slippageRate(context)
+                    sellFeeRate = sellFeeRate,
+                    slippageRatePerSide = slippageRate
                 ) ?: continue
                 val riskSizedValue = riskSizing.quantity * price
                 if (!riskSizedValue.isFinite() || riskSizedValue <= 0.0) continue
@@ -339,6 +365,12 @@ object IranStockPaperAutopilot {
                     .put("opened_at", System.currentTimeMillis()))
                 tradesToday++
                 opened++
+                // Revalue after every entry so execution costs can stop further entries
+                // in the same scan cycle, rather than waiting for the next scheduled run.
+                equity = calculateEquity()
+                dailyDrawdown = IranBacktestMath.drawdownPercent(startEquity, equity) ?: 100.0
+                dailyLimitReached = dailyDrawdown >= settings.dailyLossLimitPercent
+                if (dailyLimitReached) break
             }
         }
 
