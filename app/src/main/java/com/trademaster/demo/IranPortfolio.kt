@@ -38,7 +38,8 @@ data class IranPortfolioHolding(
     val quantity: Double,
     val averageCost: Double,
     val lastPrice: Double,
-    val allocationPercent: Double = 0.0
+    val allocationPercent: Double = 0.0,
+    val lastPriceUpdatedAt: Long? = null
 ) {
     val costValue: Double get() = quantity * averageCost
     val marketValue: Double get() = quantity * lastPrice
@@ -57,6 +58,21 @@ data class IranPortfolioSummary(
     val returnPercent: Double?,
     val holdings: List<IranPortfolioHolding>
 )
+
+internal fun parsePortfolioNumber(raw: String): Double? {
+    val normalized = buildString {
+        raw.trim().forEach { ch ->
+            when (ch) {
+                in '۰'..'۹' -> append(('0'.code + (ch.code - '۰'.code)).toChar())
+                in '٠'..'٩' -> append(('0'.code + (ch.code - '٠'.code)).toChar())
+                '٬', ',' -> Unit
+                '٫' -> append('.')
+                else -> append(ch)
+            }
+        }
+    }.trim()
+    return normalized.toDoubleOrNull()?.takeIf { it.isFinite() }
+}
 
 internal fun portfolioSummaryHasFiniteValues(summary: IranPortfolioSummary): Boolean {
     val totals = listOf(
@@ -79,6 +95,7 @@ object IranPortfolioManager {
     private const val PREFS = "iran_portfolio_v1"
     private const val TRANSACTIONS = "transactions"
     private const val PRICES = "last_prices"
+    private const val PRICE_TIMESTAMPS = "price_timestamps"
 
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -198,11 +215,18 @@ object IranPortfolioManager {
 
     fun updateLastPrice(context: Context, symbol: String, assetType: IranAssetType, price: Double): Boolean {
         if (symbol.isBlank() || !price.isFinite() || price <= 0.0) return false
-        val prices = readPrices(context)
-        prices.put("${assetType.name}:${symbol.trim().uppercase(Locale.ROOT)}", price)
-        // Persist synchronously so the UI only reports a successful price update
-        // after Android confirms that the updated quote was written to disk.
-        return prefs(context).edit().putString(PRICES, prices.toString()).commit()
+        val key = "${assetType.name}:${symbol.trim().uppercase(Locale.ROOT)}"
+        prices.put(key, price)
+        val timestamps = try {
+            JSONObject(prefs(context).getString(PRICE_TIMESTAMPS, "{}"))
+        } catch (_: Exception) { JSONObject() }
+        timestamps.put(key, System.currentTimeMillis())
+        // Persist price and its timestamp atomically so the UI never labels an
+        // older value as freshly updated after a partial write.
+        return prefs(context).edit()
+            .putString(PRICES, prices.toString())
+            .putString(PRICE_TIMESTAMPS, timestamps.toString())
+            .commit()
     }
 
     fun holdings(context: Context): List<IranPortfolioHolding> =
@@ -266,6 +290,9 @@ object IranPortfolioManager {
             }
         }
         val prices = readPrices(context)
+        val priceTimestamps = try {
+            JSONObject(prefs(context).getString(PRICE_TIMESTAMPS, "{}"))
+        } catch (_: Exception) { JSONObject() }
         val result = mutableListOf<IranPortfolioHolding>()
         var marketValue = 0.0
         var unrealized = 0.0
@@ -275,7 +302,11 @@ object IranPortfolioManager {
             val symbol = key.substringAfter(':')
             val average = if (position.quantity > 0.0) position.cost / position.quantity else 0.0
             val last = prices.optDouble(key, average)
-            val holding = IranPortfolioHolding(symbol, type, position.quantity, average, last)
+            val updatedAt = priceTimestamps.optLong(key, 0L).takeIf { it > 0L }
+            val holding = IranPortfolioHolding(
+                symbol, type, position.quantity, average, last,
+                lastPriceUpdatedAt = updatedAt
+            )
             result.add(holding)
             marketValue += holding.marketValue
             unrealized += holding.unrealizedPnl
@@ -368,7 +399,10 @@ class IranPortfolioScreen(
         holdings.forEach { item ->
             val type = if (item.assetType == IranAssetType.STOCK) "سهام" else "صندوق"
             val priceLabel = if (IranPortfolioManager.hasUpdatedPrice(context, item.symbol, item.assetType)) "آخرین قیمت ثبت‌شده" else "قیمت مبنا (هنوز قیمت بازار ثبت نشده)"
-            addText("${item.symbol} | $type\nتعداد: ${item.quantity}\nمیانگین بهای تمام‌شده: ${IranStockMarketData.formatRial(item.averageCost)} ریال\n$priceLabel: ${IranStockMarketData.formatRial(item.lastPrice)} ریال\nارزش محاسباتی: ${IranStockMarketData.formatRial(item.marketValue)} ریال | سهم از پرتفوی: ${String.format(Locale.US, "%.1f", item.allocationPercent)}٪\nسود/زیان محاسباتی: ${IranStockMarketData.formatRial(item.unrealizedPnl)} ریال")
+            val priceTime = item.lastPriceUpdatedAt?.let {
+                "زمان ثبت قیمت: ${IranDateFormatter.format(context, it)}"
+            } ?: "زمان ثبت قیمت: نامشخص"
+            addText("${item.symbol} | $type\nتعداد: ${item.quantity}\nمیانگین بهای تمام‌شده: ${IranStockMarketData.formatRial(item.averageCost)} ریال\n$priceLabel: ${IranStockMarketData.formatRial(item.lastPrice)} ریال\n$priceTime\nارزش محاسباتی: ${IranStockMarketData.formatRial(item.marketValue)} ریال | سهم از پرتفوی: ${String.format(Locale.US, "%.1f", item.allocationPercent)}٪\nسود/زیان محاسباتی: ${IranStockMarketData.formatRial(item.unrealizedPnl)} ریال")
         }
         addText("تاریخچه تراکنش‌ها", 18f, true)
         val recent = IranPortfolioManager.recentTransactions(context, 10)
@@ -492,8 +526,8 @@ class IranPortfolioScreen(
             .setPositiveButton("ثبت") { _, _ ->
                 val error = IranPortfolioManager.addTransaction(
                     context, action, null, "", 0.0,
-                    amount.text.toString().toDoubleOrNull() ?: 0.0,
-                    fee.text.toString().toDoubleOrNull() ?: 0.0
+                    parsePortfolioNumber(amount.text.toString()) ?: 0.0,
+                    parsePortfolioNumber(fee.text.toString()) ?: 0.0
                 )
                 showResult(error)
             }.show()
@@ -516,9 +550,9 @@ class IranPortfolioScreen(
             .setPositiveButton("ثبت") { _, _ ->
                 val error = IranPortfolioManager.addTransaction(
                     context, action, type, symbol.text.toString(),
-                    quantity.text.toString().toDoubleOrNull() ?: 0.0,
-                    price.text.toString().toDoubleOrNull() ?: 0.0,
-                    fee.text.toString().toDoubleOrNull() ?: 0.0
+                    parsePortfolioNumber(quantity.text.toString()) ?: 0.0,
+                    parsePortfolioNumber(price.text.toString()) ?: 0.0,
+                    parsePortfolioNumber(fee.text.toString()) ?: 0.0
                 )
                 showResult(error)
             }.show()
@@ -546,7 +580,7 @@ class IranPortfolioScreen(
                 val assetType = if (type.selectedItemPosition == 1) IranAssetType.FUND else IranAssetType.STOCK
                 val ok = IranPortfolioManager.updateLastPrice(
                     context, symbol.text.toString(), assetType,
-                    price.text.toString().toDoubleOrNull() ?: 0.0
+                    parsePortfolioNumber(price.text.toString()) ?: 0.0
                 )
                 showResult(if (ok) null else "نماد یا قیمت معتبر نیست.")
             }.show()
