@@ -14,6 +14,13 @@ class IranPortfolioAutomationInputTest {
     @Test
     fun preservesWesternDecimalCommaCompatibility() {
         assertEquals(0.5, parsePortfolioAutomationDecimal("0,5")!!, 0.000001)
+        assertEquals(12.5, parsePortfolioAutomationDecimal("۱۲,۵")!!, 0.000001)
+    }
+
+    @Test
+    fun treatsThreeDigitCommaGroupsAsThousands() {
+        assertEquals(1000.0, parsePortfolioAutomationDecimal("۱,۰۰۰")!!, 0.000001)
+        assertNull(parsePortfolioAutomationInteger("۱,۰۰۰"))
     }
 
     @Test
