@@ -76,6 +76,40 @@ class IranBacktestMathTest {
     }
 
     @Test
+    fun dailyRiskBudgetSubtractsDrawdownAndOpenStopRisk() {
+        val remaining = IranBacktestMath.remainingDailyRiskBudget(
+            startEquity = 1_000_000.0,
+            currentEquity = 990_000.0,
+            dailyLossLimitPercent = 2.0,
+            openStopRisk = 5_000.0
+        )
+        assertEquals(5_000.0, remaining!!, 0.000001)
+        assertEquals(0.0, IranBacktestMath.remainingDailyRiskBudget(
+            1_000_000.0, 980_000.0, 2.0, 1.0
+        )!!, 0.000001)
+    }
+
+    @Test
+    fun openPositionStopRiskIncludesAdverseExecutionCosts() {
+        val risk = IranBacktestMath.positionStopRisk(
+            quantity = 100.0,
+            currentPrice = 100.0,
+            stopPrice = 95.0,
+            sellFeeRate = 0.01,
+            slippageRatePerSide = 0.01
+        )
+        assertNotNull(risk)
+        assertTrue(risk!! > 500.0)
+    }
+
+    @Test
+    fun dailyRiskBudgetRejectsInvalidInputs() {
+        assertNull(IranBacktestMath.remainingDailyRiskBudget(0.0, 100.0, 2.0, 0.0))
+        assertNull(IranBacktestMath.remainingDailyRiskBudget(100.0, 100.0, 2.0, -1.0))
+        assertNull(IranBacktestMath.positionStopRisk(1.0, 100.0, 95.0, Double.NaN, 0.0))
+    }
+
+    @Test
     fun invalidFinancialInputsAreRejected() {
         assertNull(IranBacktestMath.sizePosition(
             cash = 100.0,
