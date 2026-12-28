@@ -9,6 +9,7 @@ on:
   push:
     branches:
       - main
+      - rebase/reliability-domain-regression-suite
       - fix/trade-csv-calendar-dates
       - hardening/mofid-xlsx-import
       - fix/backtest-intraday-drawdown
