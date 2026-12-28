@@ -18,6 +18,27 @@ import java.util.Locale
  * This module only stores risk policy and displays portfolio state.
  * It deliberately has no broker order-submission capability.
  */
+internal fun parsePortfolioAutomationDecimal(raw: String): Double? {
+    val normalized = buildString {
+        raw.trim().forEach { ch ->
+            when (ch) {
+                in '۰'..'۹' -> append(('0'.code + (ch.code - '۰'.code)).toChar())
+                in '٠'..'٩' -> append(('0'.code + (ch.code - '٠'.code)).toChar())
+                '٬' -> Unit
+                '٫', ',' -> append('.')
+                else -> append(ch)
+            }
+        }
+    }.trim()
+    return normalized.toDoubleOrNull()?.takeIf { it.isFinite() }
+}
+
+internal fun parsePortfolioAutomationInteger(raw: String): Int? {
+    val value = parsePortfolioAutomationDecimal(raw) ?: return null
+    if (value % 1.0 != 0.0 || value < Int.MIN_VALUE.toDouble() || value > Int.MAX_VALUE.toDouble()) return null
+    return value.toInt()
+}
+
 data class IranPortfolioAutomationSettings(
     val dailyLossLimitPercent: Double = 2.0,
     val riskPerTradePercent: Double = 0.5,
@@ -273,12 +294,12 @@ class IranPortfolioAutomationScreen(
         }
 
         addButton("ذخیره تنظیمات ریسک", riskPanel) {
-            val d = daily.text.toString().trim().replace(',', '.').toDoubleOrNull()
-            val r = perTrade.text.toString().trim().replace(',', '.').toDoubleOrNull()
-            val c = capital.text.toString().trim().replace(',', '.').toDoubleOrNull()
-            val s = single.text.toString().trim().replace(',', '.').toDoubleOrNull()
-            val p = positions.text.toString().trim().toIntOrNull()
-            val t = trades.text.toString().trim().toIntOrNull()
+            val d = parsePortfolioAutomationDecimal(daily.text.toString())
+            val r = parsePortfolioAutomationDecimal(perTrade.text.toString())
+            val c = parsePortfolioAutomationDecimal(capital.text.toString())
+            val s = parsePortfolioAutomationDecimal(single.text.toString())
+            val p = parsePortfolioAutomationInteger(positions.text.toString())
+            val t = parsePortfolioAutomationInteger(trades.text.toString())
             if (d == null || r == null || c == null || s == null || p == null || t == null) {
                 toast("مقادیر ریسک معتبر نیستند.")
                 return@addButton
