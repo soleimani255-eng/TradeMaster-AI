@@ -25,7 +25,6 @@ class MofidImportMathTest {
     fun acceptsNegativePnlWhenAggregateIsFinite() {
         assertEquals(-25.0, sumMofidValues(listOf(-10.0, -15.0))!!, 0.000001)
     }
-}
 
     @Test
     fun parsesPersianDigitsAndSeparators() {
@@ -47,3 +46,4 @@ class MofidImportMathTest {
         assertEquals(12500.0, parseMofidNumber("12,500")!!, 0.000001)
         assertEquals(12.75, parseMofidNumber("12.75")!!, 0.000001)
     }
+}
