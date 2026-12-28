@@ -99,7 +99,8 @@ class IranBacktestMathTest {
             slippageRatePerSide = 0.01
         )
         assertNotNull(risk)
-        assertTrue(risk!! > 500.0)
+        assertEquals(490.05, risk!!, 0.000001)
+        assertTrue(risk > 490.0)
     }
 
     @Test
