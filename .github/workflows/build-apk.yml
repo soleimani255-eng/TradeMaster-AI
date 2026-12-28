@@ -9,6 +9,7 @@ on:
   push:
     branches:
       - main
+      - fix/mofid-import-numeric-validation
       - fix/legacy-signal-date-timezone
       - rebase/reliability-domain-regression-suite
       - fix/trade-csv-calendar-dates
