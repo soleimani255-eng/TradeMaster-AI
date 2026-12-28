@@ -66,4 +66,37 @@ object IranBacktestMath {
         return ((peakEquity - equity).coerceAtLeast(0.0) / peakEquity * 100.0)
             .takeIf { it.isFinite() }
     }
+
+    /** Loss capacity left for new positions after current drawdown and open stop risk. */
+    fun remainingDailyRiskBudget(
+        startEquity: Double,
+        currentEquity: Double,
+        dailyLossLimitPercent: Double,
+        openStopRisk: Double
+    ): Double? {
+        if (listOf(startEquity, currentEquity, dailyLossLimitPercent, openStopRisk).any { !it.isFinite() } ||
+            startEquity <= 0.0 || currentEquity < 0.0 ||
+            dailyLossLimitPercent !in 0.1..10.0 || openStopRisk < 0.0) return null
+        val dailyBudget = startEquity * dailyLossLimitPercent / 100.0
+        val drawdownUsed = (startEquity - currentEquity).coerceAtLeast(0.0)
+        return (dailyBudget - drawdownUsed - openStopRisk).coerceAtLeast(0.0)
+            .takeIf { it.isFinite() }
+    }
+
+    /** Conservative incremental loss from current liquidation value down to stop liquidation value. */
+    fun positionStopRisk(
+        quantity: Double,
+        currentPrice: Double,
+        stopPrice: Double,
+        sellFeeRate: Double,
+        slippageRatePerSide: Double
+    ): Double? {
+        if (listOf(quantity, currentPrice, stopPrice, sellFeeRate, slippageRatePerSide).any { !it.isFinite() } ||
+            quantity <= 0.0 || currentPrice <= 0.0 || stopPrice <= 0.0 ||
+            sellFeeRate !in 0.0..0.03 || slippageRatePerSide !in 0.0..0.02) return null
+        val liquidationFactor = (1.0 - slippageRatePerSide) * (1.0 - sellFeeRate)
+        val currentValue = quantity * currentPrice * liquidationFactor
+        val stopValue = quantity * stopPrice * liquidationFactor
+        return (currentValue - stopValue).coerceAtLeast(0.0).takeIf { it.isFinite() }
+    }
 }
