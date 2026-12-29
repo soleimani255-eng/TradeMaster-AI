@@ -273,4 +273,54 @@ class PaperLedgerAccountingTest {
             0.000001
         )
     }
+
+    @Test
+    fun multipleProfitableAndLosingTradesReconcileAcrossStaggeredSettlements() {
+        val initialCapital = 2_000.0
+        val afterTwoPurchases = PaperLedgerAccounting.cashAfterPurchase(
+            availableCash = initialCapital,
+            grossAmount = 500.0,
+            fee = 5.0
+        )!!.let { first ->
+            PaperLedgerAccounting.cashAfterPurchase(first, 500.0, 5.0)!!
+        }
+        assertEquals(990.0, afterTwoPurchases, 0.000001)
+
+        val firstPnl = PaperLedgerAccounting.netRealizedPnl(500.0, 5.0, 600.0, 6.0)!!
+        val secondPnl = PaperLedgerAccounting.netRealizedPnl(500.0, 5.0, 400.0, 4.0)!!
+        assertEquals(89.0, firstPnl, 0.000001)
+        assertEquals(-109.0, secondPnl, 0.000001)
+        val cumulativeRealizedPnl = firstPnl + secondPnl
+        assertEquals(-20.0, cumulativeRealizedPnl, 0.000001)
+
+        val pendingSales = listOf(
+            PaperPendingSettlement(594.0, 2_000L, "WIN", 600.0, 6.0),
+            PaperPendingSettlement(396.0, 3_000L, "LOSS", 400.0, 4.0)
+        )
+        val afterFirstSettlement = PaperLedgerAccounting.settle(
+            afterTwoPurchases,
+            pendingSales,
+            2_000L
+        )!!
+        assertEquals(1_584.0, afterFirstSettlement.availableCash, 0.000001)
+        assertEquals(396.0, afterFirstSettlement.pendingAmount, 0.000001)
+        assertEquals(
+            initialCapital + cumulativeRealizedPnl,
+            afterFirstSettlement.availableCash + afterFirstSettlement.pendingAmount,
+            0.000001
+        )
+
+        val afterSecondSettlement = PaperLedgerAccounting.settle(
+            afterFirstSettlement.availableCash,
+            afterFirstSettlement.pending,
+            3_000L
+        )!!
+        assertEquals(1_980.0, afterSecondSettlement.availableCash, 0.000001)
+        assertEquals(0.0, afterSecondSettlement.pendingAmount, 0.000001)
+        assertEquals(
+            initialCapital + cumulativeRealizedPnl,
+            afterSecondSettlement.availableCash,
+            0.000001
+        )
+    }
 }
