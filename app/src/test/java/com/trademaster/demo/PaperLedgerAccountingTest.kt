@@ -167,6 +167,21 @@ class PaperLedgerAccountingTest {
     }
 
     @Test
+    fun pendingAggregateOverflowIsRejectedBeforeReturningSnapshot() {
+        val future = 3_000L
+        assertNull(
+            PaperLedgerAccounting.settle(
+                availableCash = 10.0,
+                pending = listOf(
+                    PaperPendingSettlement(Double.MAX_VALUE, future),
+                    PaperPendingSettlement(Double.MAX_VALUE, future + 1L)
+                ),
+                nowMillis = 1_000L
+            )
+        )
+    }
+
+    @Test
     fun pendingProceedsMoveToCashExactlyOnceAtSettlement() {
         val pending = listOf(
             PaperPendingSettlement(
