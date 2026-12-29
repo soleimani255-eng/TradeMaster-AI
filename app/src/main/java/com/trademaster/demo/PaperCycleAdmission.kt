@@ -2,7 +2,7 @@ package com.trademaster.demo
 
 /**
  * Single-process admission gate for scheduled and manual paper scan cycles.
- * Synchronized transitions prevent a stop request racing with cycle startup.
+ * Emergency stop remains latched until an explicit, successful re-arm.
  */
 internal class PaperCycleAdmission {
     private var running = false
@@ -10,9 +10,8 @@ internal class PaperCycleAdmission {
 
     @Synchronized
     fun tryStart(): Boolean {
-        if (running) return false
+        if (running || stopRequested) return false
         running = true
-        stopRequested = false
         return true
     }
 
@@ -23,6 +22,14 @@ internal class PaperCycleAdmission {
 
     @Synchronized
     fun isStopRequested(): Boolean = stopRequested
+
+    /** Clear the stop latch only during an explicit enable operation. */
+    @Synchronized
+    fun resume(): Boolean {
+        if (running) return false
+        stopRequested = false
+        return true
+    }
 
     @Synchronized
     fun finish() {

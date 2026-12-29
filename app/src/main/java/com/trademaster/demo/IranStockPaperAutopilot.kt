@@ -197,11 +197,21 @@ object IranStockPaperAutopilot {
         if (!armed) return false
         val enabled = current.edit().putBoolean("enabled", true).commit()
         if (!enabled) return false
+        // The in-memory stop latch is cleared only by this explicit user re-arm,
+        // never by a later scan cycle attempting to start.
+        if (!cycleAdmission.resume()) {
+            current.edit().putBoolean("enabled", false).commit()
+            context.getSharedPreferences("iran_portfolio_autopilot_v1", Context.MODE_PRIVATE)
+                .edit().putBoolean("emergency_stop", true).commit()
+            cycleAdmission.requestStop()
+            return false
+        }
         val scheduled = IranStockPaperScheduler.schedule(context)
         if (!scheduled) {
             current.edit().putBoolean("enabled", false).commit()
             context.getSharedPreferences("iran_portfolio_autopilot_v1", Context.MODE_PRIVATE)
                 .edit().putBoolean("emergency_stop", true).commit()
+            cycleAdmission.requestStop()
             return false
         }
         return true
