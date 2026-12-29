@@ -150,7 +150,7 @@ class PaperLedgerAccountingTest {
         assertNull(
             PaperLedgerAccounting.settle(
                 Double.MAX_VALUE,
-                listOf(PaperPendingSettlement(1.0, 1_000L)),
+                listOf(PaperPendingSettlement(Double.MAX_VALUE, 1_000L)),
                 1_000L
             )
         )
