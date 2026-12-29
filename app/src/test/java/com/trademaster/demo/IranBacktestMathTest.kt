@@ -155,6 +155,61 @@ class IranBacktestMathTest {
     }
 
     @Test
+    fun integratedDailyBudgetAndPositionSizingStayWithinRemainingLossCapacity() {
+        val remaining = IranBacktestMath.remainingDailyRiskBudget(
+            startEquity = 10_000_000.0,
+            currentEquity = 9_940_000.0,
+            dailyLossLimitPercent = 1.0,
+            openStopRisk = 15_000.0
+        )!!
+        assertEquals(25_000.0, remaining, 0.000001)
+
+        val allowedPercent = IranBacktestMath.allowedEntryRiskPercent(
+            requestedRiskPercent = 0.8,
+            remainingRiskBudget = remaining,
+            currentEquity = 9_940_000.0
+        )!!
+        val sizing = IranBacktestMath.sizePosition(
+            cash = 9_940_000.0,
+            riskPercent = allowedPercent,
+            entryPrice = 2_500.0,
+            stopPrice = 2_400.0,
+            buyFeeRate = 0.003712,
+            sellFeeRate = 0.0088,
+            slippageRatePerSide = 0.0015
+        )
+        assertNotNull(sizing)
+        val modeledStopLoss = sizing!!.quantity * sizing.estimatedLossPerShareAtStop
+        assertTrue("new position risk must fit remaining daily capacity", modeledStopLoss <= remaining)
+    }
+
+    @Test
+    fun noPositionCanBeSizedWhenDrawdownAndOpenRiskExhaustDailyBudget() {
+        val remaining = IranBacktestMath.remainingDailyRiskBudget(
+            startEquity = 10_000_000.0,
+            currentEquity = 9_900_000.0,
+            dailyLossLimitPercent = 1.0,
+            openStopRisk = 1.0
+        )!!
+        assertEquals(0.0, remaining, 0.000001)
+        val allowedPercent = IranBacktestMath.allowedEntryRiskPercent(
+            requestedRiskPercent = 1.0,
+            remainingRiskBudget = remaining,
+            currentEquity = 9_900_000.0
+        )!!
+        assertEquals(0.0, allowedPercent, 0.000001)
+        assertNull(IranBacktestMath.sizePosition(
+            cash = 9_900_000.0,
+            riskPercent = allowedPercent,
+            entryPrice = 2_500.0,
+            stopPrice = 2_400.0,
+            buyFeeRate = 0.003712,
+            sellFeeRate = 0.0088,
+            slippageRatePerSide = 0.0015
+        ))
+    }
+
+    @Test
     fun invalidFinancialInputsAreRejected() {
         assertNull(IranBacktestMath.sizePosition(
             cash = 100.0,
