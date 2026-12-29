@@ -228,16 +228,25 @@ object IranStockPaperAutopilot {
         val positions = ledger.optJSONArray("positions") ?: JSONArray()
         val history = ledger.optJSONArray("history") ?: JSONArray()
         val pending = ledger.optJSONArray("pending_settlements") ?: JSONArray()
-        val unsettled = JSONArray()
-        var settledAmount = 0.0
-        for (i in 0 until pending.length()) {
-            val item = pending.optJSONObject(i) ?: continue
-            val amount = item.optDouble("net_amount", 0.0)
-            if (amount > 0.0 && item.optLong("settles_at", Long.MAX_VALUE) <= System.currentTimeMillis()) {
-                cash += amount
-                settledAmount += amount
-            } else {
-                unsettled.put(item)
+        val pendingRecords = (0 until pending.length()).mapNotNull { index ->
+            val item = pending.optJSONObject(index) ?: return@mapNotNull null
+            PaperPendingSettlement(
+                netAmount = item.optDouble("net_amount", Double.NaN),
+                settlesAtMillis = item.optLong("settles_at", 0L)
+            )
+        }
+        val settlement = PaperLedgerAccounting.settle(
+            availableCash = cash,
+            pending = pendingRecords,
+            nowMillis = System.currentTimeMillis()
+        ) ?: throw IllegalStateException("دفتر تسویه دارای مبلغ یا زمان نامعتبر است؛ معامله جدید انجام نشد.")
+        cash = settlement.availableCash
+        val settledAmount = settlement.settledAmount
+        val unsettled = JSONArray().apply {
+            settlement.pending.forEach { item ->
+                put(JSONObject()
+                    .put("net_amount", item.netAmount)
+                    .put("settles_at", item.settlesAtMillis))
             }
         }
         var tradesToday = if (ledger.optString("day") == today()) ledger.optInt("trades_today", 0) else 0
@@ -283,7 +292,12 @@ object IranStockPaperAutopilot {
                     .put("entry_fee", entryFee).put("exit_reference", price)
                     .put("exit", sellFill).put("exit_gross", grossProceeds)
                     .put("exit_fee", sellFee)
-                    .put("pnl", netProceeds - entryGross - entryFee)
+                    .put("pnl", PaperLedgerAccounting.netRealizedPnl(
+                        entryGross = entryGross,
+                        entryFee = entryFee,
+                        exitGross = grossProceeds,
+                        exitFee = sellFee
+                    ) ?: throw IllegalStateException("محاسبه سود و زیان خالص معامله نامعتبر است."))
                     .put("settlement_due", dueAt)
                     .put("closed_at", System.currentTimeMillis()))
                 tradesToday++
