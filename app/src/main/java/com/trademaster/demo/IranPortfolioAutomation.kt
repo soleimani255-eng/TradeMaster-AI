@@ -149,11 +149,8 @@ object IranPortfolioAutomationStore {
         } else "ذخیره تنظیمات انجام نشد."
     }
 
-    fun stop(activity: Activity): Boolean {
-        IranStockPaperAutopilot.disablePaper(activity)
-        return activity.getSharedPreferences(PREFS, Activity.MODE_PRIVATE)
-            .edit().putBoolean("emergency_stop", true).commit()
-    }
+    fun stop(activity: Activity): Boolean =
+        IranStockPaperAutopilot.emergencyStop(activity)
 }
 
 class IranPortfolioAutomationScreen(
