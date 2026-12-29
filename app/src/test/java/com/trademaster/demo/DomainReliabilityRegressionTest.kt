@@ -60,6 +60,43 @@ class DomainReliabilityRegressionTest {
         assertNotNull(OrderDraftValidator.validate("BTCUSDT", Double.MAX_VALUE, Double.MAX_VALUE))
     }
 
+    private fun iranQuote(
+        insCode: String = "1234567890",
+        lastPrice: Double = 101.0,
+        closingPrice: Double = 100.0,
+        priceChange: Double = 1.0,
+        changePercent: Double = 1.0,
+        volume: Long = 1_000L,
+        value: Double = 100_000.0,
+        tradeCount: Long = 20L
+    ) = IranStockQuote(
+        insCode, lastPrice, closingPrice, priceChange,
+        changePercent, volume, value, tradeCount, "مجاز"
+    )
+
+    @Test fun iranStockQuoteAcceptsValidMarketValues() {
+        assertTrue(isValidIranStockQuote(iranQuote()))
+        assertTrue(isValidIranStockQuote(iranQuote(volume = 0L, tradeCount = 0L)))
+        assertTrue(isValidIranStockQuote(iranQuote(priceChange = -2.0, changePercent = -1.5)))
+    }
+
+    @Test fun iranStockQuoteRejectsInvalidPricesAndIdentifiers() {
+        assertFalse(isValidIranStockQuote(iranQuote(insCode = "ABC")))
+        assertFalse(isValidIranStockQuote(iranQuote(insCode = "123")))
+        assertFalse(isValidIranStockQuote(iranQuote(lastPrice = 0.0)))
+        assertFalse(isValidIranStockQuote(iranQuote(closingPrice = -1.0)))
+        assertFalse(isValidIranStockQuote(iranQuote(lastPrice = Double.NaN)))
+        assertFalse(isValidIranStockQuote(iranQuote(priceChange = Double.POSITIVE_INFINITY)))
+        assertFalse(isValidIranStockQuote(iranQuote(changePercent = Double.NaN)))
+    }
+
+    @Test fun iranStockQuoteRejectsNegativeVolumeValueAndTradeCount() {
+        assertFalse(isValidIranStockQuote(iranQuote(volume = -1L)))
+        assertFalse(isValidIranStockQuote(iranQuote(value = -0.01)))
+        assertFalse(isValidIranStockQuote(iranQuote(value = Double.NaN)))
+        assertFalse(isValidIranStockQuote(iranQuote(tradeCount = -1L)))
+    }
+
     private fun candle(
         openTime: Long = 1_000L,
         open: Double = 10.0,
