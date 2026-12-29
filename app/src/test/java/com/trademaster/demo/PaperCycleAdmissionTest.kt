@@ -38,7 +38,39 @@ class PaperCycleAdmissionTest {
     }
 
     @Test
-    fun finishedCycleAllowsNextCycle() {
+    fun emergencyStopRemainsLatchedAfterCycleFinishes() {
+        val gate = PaperCycleAdmission()
+        assertTrue(gate.tryStart())
+        gate.requestStop()
+        gate.finish()
+        assertTrue(gate.isStopRequested())
+        assertFalse(gate.tryStart())
+    }
+
+    @Test
+    fun onlyExplicitResumeClearsEmergencyStopLatch() {
+        val gate = PaperCycleAdmission()
+        gate.requestStop()
+        assertFalse(gate.tryStart())
+        assertTrue(gate.resume())
+        assertFalse(gate.isStopRequested())
+        assertTrue(gate.tryStart())
+        gate.finish()
+    }
+
+    @Test
+    fun cannotResumeWhileCycleIsStillRunning() {
+        val gate = PaperCycleAdmission()
+        assertTrue(gate.tryStart())
+        gate.requestStop()
+        assertFalse(gate.resume())
+        assertTrue(gate.isStopRequested())
+        gate.finish()
+        assertFalse(gate.tryStart())
+    }
+
+    @Test
+    fun finishedCycleAllowsNextCycleWhenNotStopped() {
         val gate = PaperCycleAdmission()
         assertTrue(gate.tryStart())
         gate.finish()
