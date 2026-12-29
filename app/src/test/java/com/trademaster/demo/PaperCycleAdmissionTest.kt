@@ -77,4 +77,27 @@ class PaperCycleAdmissionTest {
         assertTrue(gate.tryStart())
         gate.finish()
     }
+
+    @Test
+    fun latchedStopRejectsEveryConcurrentAndSubsequentScanAttempt() {
+        val gate = PaperCycleAdmission()
+        assertTrue(gate.tryStart())
+        gate.requestStop()
+
+        val attempts = AtomicInteger(0)
+        val admitted = AtomicInteger(0)
+        val threads = (0 until 12).map {
+            Thread {
+                attempts.incrementAndGet()
+                if (gate.tryStart()) admitted.incrementAndGet()
+            }.apply { start() }
+        }
+        threads.forEach { it.join() }
+        assertEquals(12, attempts.get())
+        assertEquals(0, admitted.get())
+
+        gate.finish()
+        assertFalse(gate.tryStart())
+        assertTrue(gate.isStopRequested())
+    }
 }
