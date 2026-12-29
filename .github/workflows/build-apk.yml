@@ -56,6 +56,7 @@ on:
       - testing/paper-ledger-cash-reconciliation
       - hardening/latched-emergency-stop
       - accounting/validate-pending-settlement-integrity
+      - testing/paper-stop-settlement-boundaries
 
 concurrency:
   group: trademaster-apk-${{ github.ref }}
