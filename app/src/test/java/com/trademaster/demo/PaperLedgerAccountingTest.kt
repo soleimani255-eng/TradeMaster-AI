@@ -65,6 +65,60 @@ class PaperLedgerAccountingTest {
     }
 
     @Test
+    fun purchaseSaleAndT2SettlementReconcileCashAndNetProfit() {
+        val initialCash = 1_000.0
+        val cashAfterBuy = PaperLedgerAccounting.cashAfterPurchase(
+            availableCash = initialCash,
+            grossAmount = 500.0,
+            fee = 5.0
+        )!!
+        assertEquals(495.0, cashAfterBuy, 0.000001)
+
+        val netSale = PaperLedgerAccounting.netSaleProceeds(
+            grossAmount = 600.0,
+            fee = 6.0
+        )!!
+        val realizedPnl = PaperLedgerAccounting.netRealizedPnl(
+            entryGross = 500.0,
+            entryFee = 5.0,
+            exitGross = 600.0,
+            exitFee = 6.0
+        )!!
+        assertEquals(89.0, realizedPnl, 0.000001)
+
+        val salePending = listOf(
+            PaperPendingSettlement(
+                netAmount = netSale,
+                settlesAtMillis = 2_000L,
+                symbol = "TEST",
+                grossAmount = 600.0,
+                fee = 6.0
+            )
+        )
+        val beforeT2 = PaperLedgerAccounting.settle(cashAfterBuy, salePending, 1_999L)!!
+        assertEquals(495.0, beforeT2.availableCash, 0.000001)
+        assertEquals(594.0, beforeT2.pendingAmount, 0.000001)
+        assertEquals(initialCash + realizedPnl, beforeT2.availableCash + beforeT2.pendingAmount, 0.000001)
+
+        val afterT2 = PaperLedgerAccounting.settle(
+            beforeT2.availableCash,
+            beforeT2.pending,
+            2_000L
+        )!!
+        assertEquals(1_089.0, afterT2.availableCash, 0.000001)
+        assertEquals(0.0, afterT2.pendingAmount, 0.000001)
+        assertEquals(initialCash + realizedPnl, afterT2.availableCash, 0.000001)
+    }
+
+    @Test
+    fun purchaseAndSaleCashHelpersRejectInvalidOrUnaffordableAmounts() {
+        assertNull(PaperLedgerAccounting.cashAfterPurchase(100.0, 100.0, 1.0))
+        assertNull(PaperLedgerAccounting.cashAfterPurchase(100.0, Double.NaN, 0.0))
+        assertNull(PaperLedgerAccounting.netSaleProceeds(100.0, 101.0))
+        assertNull(PaperLedgerAccounting.netSaleProceeds(Double.POSITIVE_INFINITY, 0.0))
+    }
+
+    @Test
     fun malformedSettlementAndFinancialValuesAreRejected() {
         assertNull(PaperLedgerAccounting.settle(-1.0, emptyList(), 100L))
         assertNull(PaperLedgerAccounting.settle(10.0, listOf(PaperPendingSettlement(Double.NaN, 20L)), 100L))
