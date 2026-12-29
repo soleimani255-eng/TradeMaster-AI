@@ -30,6 +30,7 @@ object IranStockPaperAutopilot {
     private const val LEDGER = "ledger"
     private val main = Handler(Looper.getMainLooper())
     private val cycleAdmission = PaperCycleAdmission()
+    private val paperControl = PaperControlCoordinator()
     private val ledgerLock = Any()
 
     fun runCycle(context: Context, callback: (IranPaperCycleResult?, String?) -> Unit) {
@@ -157,7 +158,7 @@ object IranStockPaperAutopilot {
      * Raise the cooperative stop before waiting for the ledger lock. An
      * in-flight ledger transaction observes the request before another entry.
      */
-    fun emergencyStop(context: Context): Boolean {
+    fun emergencyStop(context: Context): Boolean = paperControl.stop {
         cancelCurrentCycle()
         val saved = synchronized(ledgerLock) {
             val automationSaved = context.getSharedPreferences(
@@ -168,13 +169,13 @@ object IranStockPaperAutopilot {
             automationSaved && paperSaved
         }
         IranStockPaperScheduler.cancel(context)
-        return saved
+        saved
     }
 
     private fun isPaperEnabled(context: Context): Boolean =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("enabled", false)
 
-    fun enablePaper(context: Context): Boolean {
+    fun enablePaper(context: Context): Boolean = paperControl.enable {
         val settings = IranPortfolioAutomationStore.load(context)
         if (!settings.settingsSaved) return false
         val current = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -217,7 +218,7 @@ object IranStockPaperAutopilot {
         return true
     }
 
-    fun disablePaper(context: Context) {
+    fun disablePaper(context: Context) = paperControl.stop {
         cancelCurrentCycle()
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit().putBoolean("enabled", false).commit()
