@@ -13,7 +13,6 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.math.floor
-import java.util.concurrent.atomic.AtomicBoolean
 
 data class IranPaperCycleResult(
     val report: String,
@@ -30,8 +29,8 @@ object IranStockPaperAutopilot {
     private const val PREFS = "iran_stock_paper_autopilot_v1"
     private const val LEDGER = "ledger"
     private val main = Handler(Looper.getMainLooper())
-    private val cycleRunning = AtomicBoolean(false)
-    private val cancelRequested = AtomicBoolean(false)
+    private val cycleAdmission = PaperCycleAdmission()
+    private val ledgerLock = Any()
 
     fun runCycle(context: Context, callback: (IranPaperCycleResult?, String?) -> Unit) {
         val settings = IranPortfolioAutomationStore.load(context)
@@ -47,11 +46,10 @@ object IranStockPaperAutopilot {
             return
         }
 
-        if (!cycleRunning.compareAndSet(false, true)) {
+        if (!cycleAdmission.tryStart()) {
             callback(null, "یک چرخه پایش دیگر در حال اجراست؛ کمی بعد دوباره تلاش کنید.")
             return
         }
-        cancelRequested.set(false)
         Thread({
             try {
                 val pool = Executors.newFixedThreadPool(4)
@@ -65,7 +63,7 @@ object IranStockPaperAutopilot {
                 val collected = ArrayList<IranStockTechnicalAnalysis>()
                 var completedTasks = 0
                 try {
-                    while (completedTasks < symbols.size && !cancelRequested.get()) {
+                    while (completedTasks < symbols.size && !cycleAdmission.isStopRequested()) {
                         val remaining = deadlineNanos - System.nanoTime()
                         if (remaining <= 0L) break
                         val finished = completion.poll(
@@ -86,7 +84,7 @@ object IranStockPaperAutopilot {
                     try { pool.awaitTermination(40, TimeUnit.SECONDS) }
                     catch (_: InterruptedException) { Thread.currentThread().interrupt() }
                 }
-                if (cancelRequested.get()) throw IllegalStateException("چرخه پایش توسط سیستم یا کاربر متوقف شد.")
+                if (cycleAdmission.isStopRequested()) throw IllegalStateException("چرخه پایش توسط سیستم یا کاربر متوقف شد.")
                 if (System.nanoTime() >= deadlineNanos) {
                     throw IllegalStateException("مهلت ۱۲۰ ثانیه‌ای پایش تمام شد؛ برای جلوگیری از تصمیم‌گیری با بررسی ناقص، هیچ معامله‌ای انجام نشد.")
                 }
@@ -120,7 +118,7 @@ object IranStockPaperAutopilot {
             } catch (e: Exception) {
                 main.post { callback(null, e.message ?: "اجرای پایش ناموفق بود.") }
             } finally {
-                cycleRunning.set(false)
+                cycleAdmission.finish()
             }
         }, "IranStock-PaperAutopilot").start()
     }
@@ -152,7 +150,25 @@ object IranStockPaperAutopilot {
     }
 
     fun cancelCurrentCycle() {
-        cancelRequested.set(true)
+        cycleAdmission.requestStop()
+    }
+
+    /**
+     * Raise the cooperative stop before waiting for the ledger lock. An
+     * in-flight ledger transaction observes the request before another entry.
+     */
+    fun emergencyStop(context: Context): Boolean {
+        cancelCurrentCycle()
+        val saved = synchronized(ledgerLock) {
+            val automationSaved = context.getSharedPreferences(
+                "iran_portfolio_autopilot_v1", Context.MODE_PRIVATE
+            ).edit().putBoolean("emergency_stop", true).commit()
+            val paperSaved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit().putBoolean("enabled", false).commit()
+            automationSaved && paperSaved
+        }
+        IranStockPaperScheduler.cancel(context)
+        return saved
     }
 
     private fun isPaperEnabled(context: Context): Boolean =
@@ -204,7 +220,7 @@ object IranStockPaperAutopilot {
         context: Context,
         analyses: List<IranStockTechnicalAnalysis>,
         settings: IranPortfolioAutomationSettings
-    ): Pair<Int, Int> {
+    ): Pair<Int, Int> = synchronized(ledgerLock) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val professional = TradeMasterProfessionalSettings.load(context)
         val ledger = JSONObject(prefs.getString(LEDGER, "{}") ?: "{}")
@@ -243,7 +259,7 @@ object IranStockPaperAutopilot {
             val stop = p.optDouble("stop")
             val target = p.optDouble("target")
             val bearish = analysis?.let { it.baseSignal == "SELL" && it.score >= 65 } == true
-            val canManage = !cancelRequested.get() && isPaperEnabled(context) &&
+            val canManage = !cycleAdmission.isStopRequested() && isPaperEnabled(context) &&
                 !IranPortfolioAutomationStore.load(context).emergencyStop
             val exit = canManage && (price <= stop || price >= target || bearish)
             if (exit && qty > 0.0 && price > 0.0) {
@@ -295,7 +311,7 @@ object IranStockPaperAutopilot {
         if (!dailyLimitReached && tradesToday < settings.maxDailyTrades &&
             retained.length() < settings.maxConcurrentPositions) {
             for (analysis in analyses.sortedByDescending { it.score }) {
-                if (cancelRequested.get() || !isPaperEnabled(context) ||
+                if (cycleAdmission.isStopRequested() || !isPaperEnabled(context) ||
                     IranPortfolioAutomationStore.load(context).emergencyStop ||
                     tradesToday >= settings.maxDailyTrades ||
                     retained.length() >= settings.maxConcurrentPositions) break
@@ -387,7 +403,7 @@ object IranStockPaperAutopilot {
         check(prefs.edit().putString(LEDGER, updated.toString()).commit()) {
             "ذخیره دفتر معاملات آزمایشی ناموفق بود؛ تغییرات اعمال نشد."
         }
-        return Pair(opened, closed)
+        Pair(opened, closed)
     }
 
     fun paperSummary(context: Context): String {
