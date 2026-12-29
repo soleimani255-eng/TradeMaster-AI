@@ -111,6 +111,50 @@ class IranBacktestMathTest {
     }
 
     @Test
+    fun aggregateDailyBudgetCapsRequestedEntryRisk() {
+        assertEquals(
+            0.5,
+            IranBacktestMath.allowedEntryRiskPercent(1.0, 5_000.0, 1_000_000.0)!!,
+            0.000001
+        )
+        assertEquals(
+            1.0,
+            IranBacktestMath.allowedEntryRiskPercent(1.0, 20_000.0, 1_000_000.0)!!,
+            0.000001
+        )
+    }
+
+    @Test
+    fun exhaustedDailyBudgetPreventsAnyNewEntryRisk() {
+        assertEquals(
+            0.0,
+            IranBacktestMath.allowedEntryRiskPercent(1.0, 0.0, 1_000_000.0)!!,
+            0.000001
+        )
+        val belowMinimum = IranBacktestMath.allowedEntryRiskPercent(
+            1.0, 500.0, 1_000_000.0
+        )!!
+        assertEquals(0.05, belowMinimum, 0.000001)
+        assertNull(IranBacktestMath.sizePosition(
+            cash = 1_000_000.0,
+            riskPercent = belowMinimum,
+            entryPrice = 1_000.0,
+            stopPrice = 965.0,
+            buyFeeRate = 0.003712,
+            sellFeeRate = 0.0088,
+            slippageRatePerSide = 0.0015
+        ))
+    }
+
+    @Test
+    fun entryRiskBudgetRejectsInvalidInputs() {
+        assertNull(IranBacktestMath.allowedEntryRiskPercent(0.0, 1_000.0, 100_000.0))
+        assertNull(IranBacktestMath.allowedEntryRiskPercent(1.0, -1.0, 100_000.0))
+        assertNull(IranBacktestMath.allowedEntryRiskPercent(1.0, 1_000.0, 0.0))
+        assertNull(IranBacktestMath.allowedEntryRiskPercent(Double.NaN, 1_000.0, 100_000.0))
+    }
+
+    @Test
     fun invalidFinancialInputsAreRejected() {
         assertNull(IranBacktestMath.sizePosition(
             cash = 100.0,
