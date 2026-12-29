@@ -60,6 +60,7 @@ on:
       - testing/pending-settlement-aggregate-overflow
       - testing/unsettled-cash-purchase-guard
       - testing/multi-trade-ledger-reconciliation
+      - hardening/serialize-paper-stop-and-rearm
 
 concurrency:
   group: trademaster-apk-${{ github.ref }}
