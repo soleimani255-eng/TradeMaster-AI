@@ -228,11 +228,15 @@ object IranStockPaperAutopilot {
         val positions = ledger.optJSONArray("positions") ?: JSONArray()
         val history = ledger.optJSONArray("history") ?: JSONArray()
         val pending = ledger.optJSONArray("pending_settlements") ?: JSONArray()
-        val pendingRecords = (0 until pending.length()).mapNotNull { index ->
-            val item = pending.optJSONObject(index) ?: return@mapNotNull null
+        val pendingRecords = (0 until pending.length()).map { index ->
+            val item = pending.optJSONObject(index)
+                ?: throw IllegalStateException("رکورد تسویه ناقص است؛ دفتر معاملات باید بررسی شود.")
             PaperPendingSettlement(
                 netAmount = item.optDouble("net_amount", Double.NaN),
-                settlesAtMillis = item.optLong("settles_at", 0L)
+                settlesAtMillis = item.optLong("settles_at", 0L),
+                symbol = item.optString("symbol", ""),
+                grossAmount = if (item.has("gross_amount")) item.optDouble("gross_amount", Double.NaN) else null,
+                fee = if (item.has("fee")) item.optDouble("fee", Double.NaN) else null
             )
         }
         val settlement = PaperLedgerAccounting.settle(
@@ -245,8 +249,13 @@ object IranStockPaperAutopilot {
         val unsettled = JSONArray().apply {
             settlement.pending.forEach { item ->
                 put(JSONObject()
+                    .put("symbol", item.symbol)
                     .put("net_amount", item.netAmount)
-                    .put("settles_at", item.settlesAtMillis))
+                    .put("settles_at", item.settlesAtMillis)
+                    .apply {
+                        item.grossAmount?.let { put("gross_amount", it) }
+                        item.fee?.let { put("fee", it) }
+                    })
             }
         }
         var tradesToday = if (ledger.optString("day") == today()) ledger.optInt("trades_today", 0) else 0
