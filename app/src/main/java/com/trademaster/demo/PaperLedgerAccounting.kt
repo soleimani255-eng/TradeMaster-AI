@@ -17,6 +17,23 @@ data class PaperSettlementSnapshot(
 
 /** Pure accounting rules for paper-sale settlement and net realized P&L. */
 internal object PaperLedgerAccounting {
+    fun cashAfterPurchase(availableCash: Double, grossAmount: Double, fee: Double): Double? {
+        if (!availableCash.isFinite() || availableCash < 0.0 ||
+            !grossAmount.isFinite() || grossAmount <= 0.0 ||
+            !fee.isFinite() || fee < 0.0
+        ) return null
+        val debit = grossAmount + fee
+        if (!debit.isFinite() || debit > availableCash) return null
+        return (availableCash - debit).takeIf { it.isFinite() && it >= 0.0 }
+    }
+
+    fun netSaleProceeds(grossAmount: Double, fee: Double): Double? {
+        if (!grossAmount.isFinite() || grossAmount < 0.0 ||
+            !fee.isFinite() || fee < 0.0 || fee > grossAmount
+        ) return null
+        return (grossAmount - fee).takeIf { it.isFinite() && it >= 0.0 }
+    }
+
     fun settle(
         availableCash: Double,
         pending: List<PaperPendingSettlement>,
