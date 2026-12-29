@@ -119,6 +119,25 @@ class PaperLedgerAccountingTest {
     }
 
     @Test
+    fun pendingSettlementMustReconcileGrossFeeAndNetAmounts() {
+        val valid = PaperPendingSettlement(
+            netAmount = 89.0,
+            settlesAtMillis = 2_000L,
+            symbol = "TEST",
+            grossAmount = 100.0,
+            fee = 11.0
+        )
+        assertEquals(89.0, PaperLedgerAccounting.settle(10.0, listOf(valid), 1_000L)!!.pendingAmount, 0.000001)
+
+        val mismatchedNet = valid.copy(netAmount = 90.0)
+        val excessiveFee = valid.copy(fee = 101.0)
+        val missingFeeMetadata = valid.copy(fee = null)
+        assertNull(PaperLedgerAccounting.settle(10.0, listOf(mismatchedNet), 1_000L))
+        assertNull(PaperLedgerAccounting.settle(10.0, listOf(excessiveFee), 1_000L))
+        assertNull(PaperLedgerAccounting.settle(10.0, listOf(missingFeeMetadata), 1_000L))
+    }
+
+    @Test
     fun malformedSettlementAndFinancialValuesAreRejected() {
         assertNull(PaperLedgerAccounting.settle(-1.0, emptyList(), 100L))
         assertNull(PaperLedgerAccounting.settle(10.0, listOf(PaperPendingSettlement(Double.NaN, 20L)), 100L))
