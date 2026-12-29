@@ -1,29 +1,31 @@
 package com.trademaster.demo
 
-import java.util.concurrent.atomic.AtomicBoolean
-
 /**
  * Single-process admission gate for scheduled and manual paper scan cycles.
- * Stop is cooperative: an active cycle observes it before opening another
- * position, and finish releases admission for a later explicit run.
+ * Synchronized transitions prevent a stop request racing with cycle startup.
  */
 internal class PaperCycleAdmission {
-    private val running = AtomicBoolean(false)
-    private val stopRequested = AtomicBoolean(false)
+    private var running = false
+    private var stopRequested = false
 
+    @Synchronized
     fun tryStart(): Boolean {
-        if (!running.compareAndSet(false, true)) return false
-        stopRequested.set(false)
+        if (running) return false
+        running = true
+        stopRequested = false
         return true
     }
 
+    @Synchronized
     fun requestStop() {
-        stopRequested.set(true)
+        stopRequested = true
     }
 
-    fun isStopRequested(): Boolean = stopRequested.get()
+    @Synchronized
+    fun isStopRequested(): Boolean = stopRequested
 
+    @Synchronized
     fun finish() {
-        running.set(false)
+        running = false
     }
 }
