@@ -67,6 +67,21 @@ object IranBacktestMath {
             .takeIf { it.isFinite() }
     }
 
+    /** Caps requested per-trade risk by the remaining aggregate daily loss budget. */
+    fun allowedEntryRiskPercent(
+        requestedRiskPercent: Double,
+        remainingRiskBudget: Double,
+        currentEquity: Double
+    ): Double? {
+        if (listOf(requestedRiskPercent, remainingRiskBudget, currentEquity).any { !it.isFinite() } ||
+            requestedRiskPercent !in 0.1..5.0 || remainingRiskBudget < 0.0 || currentEquity <= 0.0) {
+            return null
+        }
+        val budgetPercent = remainingRiskBudget / currentEquity * 100.0
+        if (!budgetPercent.isFinite()) return null
+        return min(requestedRiskPercent, budgetPercent).takeIf { it.isFinite() }
+    }
+
     /** Loss capacity left for new positions after current drawdown and open stop risk. */
     fun remainingDailyRiskBudget(
         startEquity: Double,
