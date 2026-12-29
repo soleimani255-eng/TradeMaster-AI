@@ -212,4 +212,65 @@ class PaperLedgerAccountingTest {
         assertEquals(119.0, repeated.availableCash, 0.000001)
         assertEquals(0.0, repeated.settledAmount, 0.000001)
     }
+
+    @Test
+    fun unsettledSaleProceedsCannotFundANewPurchase() {
+        val pending = listOf(
+            PaperPendingSettlement(
+                netAmount = 94.0,
+                settlesAtMillis = 2_000L,
+                symbol = "TEST",
+                grossAmount = 100.0,
+                fee = 6.0
+            )
+        )
+        val beforeSettlement = PaperLedgerAccounting.settle(
+            availableCash = 25.0,
+            pending = pending,
+            nowMillis = 1_999L
+        )!!
+
+        assertEquals(25.0, beforeSettlement.availableCash, 0.000001)
+        assertEquals(94.0, beforeSettlement.pendingAmount, 0.000001)
+        assertNull(
+            PaperLedgerAccounting.cashAfterPurchase(
+                availableCash = beforeSettlement.availableCash,
+                grossAmount = 30.0,
+                fee = 0.3
+            )
+        )
+
+        val afterSettlement = PaperLedgerAccounting.settle(
+            availableCash = beforeSettlement.availableCash,
+            pending = beforeSettlement.pending,
+            nowMillis = 2_000L
+        )!!
+        assertEquals(119.0, afterSettlement.availableCash, 0.000001)
+        assertEquals(
+            18.0,
+            PaperLedgerAccounting.cashAfterPurchase(
+                availableCash = afterSettlement.availableCash,
+                grossAmount = 100.0,
+                fee = 1.0
+            )!!,
+            0.000001
+        )
+    }
+
+    @Test
+    fun purchaseDebitRejectsArithmeticOverflowAndNeverReturnsNegativeCash() {
+        assertNull(
+            PaperLedgerAccounting.cashAfterPurchase(
+                availableCash = Double.MAX_VALUE,
+                grossAmount = Double.MAX_VALUE,
+                fee = Double.MAX_VALUE
+            )
+        )
+        assertNull(PaperLedgerAccounting.cashAfterPurchase(10.0, 10.0, 0.01))
+        assertEquals(
+            0.0,
+            PaperLedgerAccounting.cashAfterPurchase(10.0, 9.0, 1.0)!!,
+            0.000001
+        )
+    }
 }
