@@ -1,5 +1,7 @@
 package com.trademaster.demo
 
+import kotlin.math.abs
+
 data class PaperPendingSettlement(
     val netAmount: Double,
     val settlesAtMillis: Long,
@@ -41,9 +43,18 @@ internal object PaperLedgerAccounting {
     ): PaperSettlementSnapshot? {
         if (!availableCash.isFinite() || availableCash < 0.0 || nowMillis < 0L) return null
         if (pending.any {
+            val gross = it.grossAmount
+            val fee = it.fee
+            val incompleteMetadata = (gross == null) != (fee == null)
+            val inconsistentNet = if (gross != null && fee != null) {
+                val expectedNet = gross - fee
+                val tolerance = maxOf(0.01, abs(expectedNet) * 1e-9)
+                fee > gross || abs(it.netAmount - expectedNet) > tolerance
+            } else false
             !it.netAmount.isFinite() || it.netAmount < 0.0 || it.settlesAtMillis <= 0L ||
-                it.grossAmount?.let { amount -> !amount.isFinite() || amount < 0.0 } == true ||
-                it.fee?.let { amount -> !amount.isFinite() || amount < 0.0 } == true
+                gross?.let { amount -> !amount.isFinite() || amount < 0.0 } == true ||
+                fee?.let { amount -> !amount.isFinite() || amount < 0.0 } == true ||
+                incompleteMetadata || inconsistentNet
         }) return null
 
         var cash = availableCash
