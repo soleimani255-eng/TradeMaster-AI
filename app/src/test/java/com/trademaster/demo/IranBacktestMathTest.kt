@@ -131,11 +131,19 @@ class IranBacktestMathTest {
             IranBacktestMath.allowedEntryRiskPercent(1.0, 0.0, 1_000_000.0)!!,
             0.000001
         )
-        assertEquals(
-            0.0,
-            IranBacktestMath.allowedEntryRiskPercent(1.0, 0.0, 1_000_000.0)!!,
-            0.000001
-        )
+        val belowMinimum = IranBacktestMath.allowedEntryRiskPercent(
+            1.0, 500.0, 1_000_000.0
+        )!!
+        assertEquals(0.05, belowMinimum, 0.000001)
+        assertNull(IranBacktestMath.sizePosition(
+            cash = 1_000_000.0,
+            riskPercent = belowMinimum,
+            entryPrice = 1_000.0,
+            stopPrice = 965.0,
+            buyFeeRate = 0.003712,
+            sellFeeRate = 0.0088,
+            slippageRatePerSide = 0.0015
+        ))
     }
 
     @Test
