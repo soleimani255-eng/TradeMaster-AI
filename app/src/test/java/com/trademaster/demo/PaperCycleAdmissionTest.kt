@@ -100,4 +100,55 @@ class PaperCycleAdmissionTest {
         assertFalse(gate.tryStart())
         assertTrue(gate.isStopRequested())
     }
+
+    @Test
+    fun emergencyStopWaitsForEnableTransitionAndWinsWhenItRunsAfterward() {
+        val coordinator = PaperControlCoordinator()
+        val gate = PaperCycleAdmission()
+        val enableEntered = CountDownLatch(1)
+        val allowEnableToFinish = CountDownLatch(1)
+        val stopFinished = CountDownLatch(1)
+
+        val enableThread = Thread {
+            coordinator.enable {
+                assertTrue(gate.resume())
+                enableEntered.countDown()
+                allowEnableToFinish.await()
+            }
+        }
+        enableThread.start()
+        enableEntered.await()
+
+        val stopThread = Thread {
+            coordinator.stop {
+                gate.requestStop()
+                stopFinished.countDown()
+            }
+        }
+        stopThread.start()
+
+        // The stop transition cannot interleave with a partially completed enable.
+        assertEquals(1L, stopFinished.count)
+        allowEnableToFinish.countDown()
+        enableThread.join()
+        stopThread.join()
+
+        assertEquals(0L, stopFinished.count)
+        assertTrue(gate.isStopRequested())
+        assertFalse(gate.tryStart())
+    }
+
+    @Test
+    fun serializedEnableAfterCompletedStopIsAnExplicitRearm() {
+        val coordinator = PaperControlCoordinator()
+        val gate = PaperCycleAdmission()
+
+        coordinator.stop { gate.requestStop() }
+        assertTrue(gate.isStopRequested())
+
+        coordinator.enable { assertTrue(gate.resume()) }
+        assertFalse(gate.isStopRequested())
+        assertTrue(gate.tryStart())
+        gate.finish()
+    }
 }
