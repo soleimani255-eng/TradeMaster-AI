@@ -144,4 +144,57 @@ class PaperLedgerAccountingTest {
         assertNull(PaperLedgerAccounting.netRealizedPnl(100.0, 1.0, 50.0, 51.0))
         assertNull(PaperLedgerAccounting.netRealizedPnl(Double.POSITIVE_INFINITY, 0.0, 50.0, 0.0))
     }
+
+    @Test
+    fun settlementRejectsOverflowAndInvalidDueTimes() {
+        assertNull(
+            PaperLedgerAccounting.settle(
+                Double.MAX_VALUE,
+                listOf(PaperPendingSettlement(1.0, 1_000L)),
+                1_000L
+            )
+        )
+        assertNull(PaperLedgerAccounting.settle(
+            10.0,
+            listOf(PaperPendingSettlement(1.0, 0L)),
+            1_000L
+        ))
+        assertNull(PaperLedgerAccounting.settle(
+            10.0,
+            listOf(PaperPendingSettlement(1.0, 2_000L)),
+            -1L
+        ))
+    }
+
+    @Test
+    fun pendingProceedsMoveToCashExactlyOnceAtSettlement() {
+        val pending = listOf(
+            PaperPendingSettlement(
+                netAmount = 94.0,
+                settlesAtMillis = 2_000L,
+                symbol = "TEST",
+                grossAmount = 100.0,
+                fee = 6.0
+            )
+        )
+        val beforeDue = PaperLedgerAccounting.settle(25.0, pending, 1_999L)!!
+        assertEquals(25.0, beforeDue.availableCash, 0.000001)
+        assertEquals(94.0, beforeDue.pendingAmount, 0.000001)
+
+        val due = PaperLedgerAccounting.settle(
+            beforeDue.availableCash,
+            beforeDue.pending,
+            2_000L
+        )!!
+        assertEquals(119.0, due.availableCash, 0.000001)
+        assertEquals(0.0, due.pendingAmount, 0.000001)
+
+        val repeated = PaperLedgerAccounting.settle(
+            due.availableCash,
+            due.pending,
+            3_000L
+        )!!
+        assertEquals(119.0, repeated.availableCash, 0.000001)
+        assertEquals(0.0, repeated.settledAmount, 0.000001)
+    }
 }
