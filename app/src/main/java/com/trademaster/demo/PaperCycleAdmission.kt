@@ -36,3 +36,16 @@ internal class PaperCycleAdmission {
         running = false
     }
 }
+
+
+/**
+ * Serializes paper-trading lifecycle transitions. A stop that begins after an
+ * enable transition must run last and leave the persisted state stopped.
+ */
+internal class PaperControlCoordinator {
+    private val lock = Any()
+
+    fun <T> enable(block: () -> T): T = synchronized(lock) { block() }
+
+    fun <T> stop(block: () -> T): T = synchronized(lock) { block() }
+}

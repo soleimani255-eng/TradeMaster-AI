@@ -30,6 +30,7 @@ object IranStockPaperAutopilot {
     private const val LEDGER = "ledger"
     private val main = Handler(Looper.getMainLooper())
     private val cycleAdmission = PaperCycleAdmission()
+    private val paperControl = PaperControlCoordinator()
     private val ledgerLock = Any()
 
     fun runCycle(context: Context, callback: (IranPaperCycleResult?, String?) -> Unit) {
@@ -157,7 +158,7 @@ object IranStockPaperAutopilot {
      * Raise the cooperative stop before waiting for the ledger lock. An
      * in-flight ledger transaction observes the request before another entry.
      */
-    fun emergencyStop(context: Context): Boolean {
+    fun emergencyStop(context: Context): Boolean = paperControl.stop {
         cancelCurrentCycle()
         val saved = synchronized(ledgerLock) {
             val automationSaved = context.getSharedPreferences(
@@ -168,20 +169,20 @@ object IranStockPaperAutopilot {
             automationSaved && paperSaved
         }
         IranStockPaperScheduler.cancel(context)
-        return saved
+        saved
     }
 
     private fun isPaperEnabled(context: Context): Boolean =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("enabled", false)
 
-    fun enablePaper(context: Context): Boolean {
+    fun enablePaper(context: Context): Boolean = paperControl.enable {
         val settings = IranPortfolioAutomationStore.load(context)
-        if (!settings.settingsSaved) return false
+        if (!settings.settingsSaved) return@enable false
         val current = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val existing = current.getString(LEDGER, null)
         if (existing.isNullOrBlank()) {
             val capital = IranPortfolioManager.summary(context).totalAssets
-            if (!capital.isFinite() || capital <= 0.0) return false
+            if (!capital.isFinite() || capital <= 0.0) return@enable false
             val ledger = JSONObject()
                 .put("cash", capital)
                 .put("start_equity", capital)
@@ -190,13 +191,13 @@ object IranStockPaperAutopilot {
                 .put("positions", JSONArray())
                 .put("history", JSONArray())
                 .put("pending_settlements", JSONArray())
-            if (!current.edit().putString(LEDGER, ledger.toString()).commit()) return false
+            if (!current.edit().putString(LEDGER, ledger.toString()).commit()) return@enable false
         }
         val armed = context.getSharedPreferences("iran_portfolio_autopilot_v1", Context.MODE_PRIVATE)
             .edit().putBoolean("emergency_stop", false).commit()
-        if (!armed) return false
+        if (!armed) return@enable false
         val enabled = current.edit().putBoolean("enabled", true).commit()
-        if (!enabled) return false
+        if (!enabled) return@enable false
         // The in-memory stop latch is cleared only by this explicit user re-arm,
         // never by a later scan cycle attempting to start.
         if (!cycleAdmission.resume()) {
@@ -204,7 +205,7 @@ object IranStockPaperAutopilot {
             context.getSharedPreferences("iran_portfolio_autopilot_v1", Context.MODE_PRIVATE)
                 .edit().putBoolean("emergency_stop", true).commit()
             cycleAdmission.requestStop()
-            return false
+            return@enable false
         }
         val scheduled = IranStockPaperScheduler.schedule(context)
         if (!scheduled) {
@@ -212,12 +213,12 @@ object IranStockPaperAutopilot {
             context.getSharedPreferences("iran_portfolio_autopilot_v1", Context.MODE_PRIVATE)
                 .edit().putBoolean("emergency_stop", true).commit()
             cycleAdmission.requestStop()
-            return false
+            return@enable false
         }
-        return true
+        true
     }
 
-    fun disablePaper(context: Context) {
+    fun disablePaper(context: Context) = paperControl.stop {
         cancelCurrentCycle()
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit().putBoolean("enabled", false).commit()
