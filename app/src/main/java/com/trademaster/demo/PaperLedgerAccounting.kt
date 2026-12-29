@@ -2,7 +2,10 @@ package com.trademaster.demo
 
 data class PaperPendingSettlement(
     val netAmount: Double,
-    val settlesAtMillis: Long
+    val settlesAtMillis: Long,
+    val symbol: String = "",
+    val grossAmount: Double? = null,
+    val fee: Double? = null
 )
 
 data class PaperSettlementSnapshot(
@@ -21,7 +24,9 @@ internal object PaperLedgerAccounting {
     ): PaperSettlementSnapshot? {
         if (!availableCash.isFinite() || availableCash < 0.0 || nowMillis < 0L) return null
         if (pending.any {
-            !it.netAmount.isFinite() || it.netAmount < 0.0 || it.settlesAtMillis <= 0L
+            !it.netAmount.isFinite() || it.netAmount < 0.0 || it.settlesAtMillis <= 0L ||
+                it.grossAmount?.let { amount -> !amount.isFinite() || amount < 0.0 } == true ||
+                it.fee?.let { amount -> !amount.isFinite() || amount < 0.0 } == true
         }) return null
 
         var cash = availableCash
