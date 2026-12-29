@@ -51,6 +51,8 @@ on:
       - hardening/apk-signature-verification-stack
       - fix/portfolio-cash-fee-validation
       - hardening/paper-daily-risk-budget
+      - test/aggregate-paper-entry-risk-budget
+      - test/paper-entry-risk-budget-integration
 
 concurrency:
   group: trademaster-apk-${{ github.ref }}

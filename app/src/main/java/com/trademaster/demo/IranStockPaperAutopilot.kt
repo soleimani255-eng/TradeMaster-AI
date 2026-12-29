@@ -327,10 +327,11 @@ object IranStockPaperAutopilot {
                     dailyLossLimitPercent = settings.dailyLossLimitPercent,
                     openStopRisk = openStopRisk
                 ) ?: 0.0
-                val allowedRiskPercent = minOf(
-                    settings.riskPerTradePercent,
-                    if (equity > 0.0) remainingRiskBudget / equity * 100.0 else 0.0
-                )
+                val allowedRiskPercent = IranBacktestMath.allowedEntryRiskPercent(
+                    requestedRiskPercent = settings.riskPerTradePercent,
+                    remainingRiskBudget = remainingRiskBudget,
+                    currentEquity = equity
+                ) ?: 0.0
                 val riskSizing = IranBacktestMath.sizePosition(
                     cash = equity,
                     riskPercent = allowedRiskPercent,
