@@ -284,7 +284,8 @@ object IranStockPaperAutopilot {
                 val sellFill = IranPaperExecutionModel.sellFill(context, price)
                 val grossProceeds = qty * sellFill
                 val sellFee = IranPaperExecutionModel.fee(grossProceeds, IranPaperExecutionModel.sellFeeRate(context))
-                val netProceeds = (grossProceeds - sellFee).coerceAtLeast(0.0)
+                val netProceeds = PaperLedgerAccounting.netSaleProceeds(grossProceeds, sellFee)
+                    ?: throw IllegalStateException("محاسبه خالص وجوه فروش نامعتبر است؛ دفتر معاملات ذخیره نشد.")
                 val entryGross = p.optDouble("entry_gross", entry * qty)
                 val entryFee = p.optDouble("entry_fee", 0.0)
                 val dueAt = IranPaperExecutionModel.settlementDueAt(System.currentTimeMillis())
@@ -392,9 +393,12 @@ object IranStockPaperAutopilot {
                 if (!qty.isFinite() || qty < 1.0) continue
                 val value = qty * price
                 val buyFee = IranPaperExecutionModel.fee(value, feeRate)
-                val totalDebit = value + buyFee
-                if (totalDebit > cash) continue
-                cash -= totalDebit
+                val cashAfterBuy = PaperLedgerAccounting.cashAfterPurchase(
+                    availableCash = cash,
+                    grossAmount = value,
+                    fee = buyFee
+                ) ?: continue
+                cash = cashAfterBuy
                 retained.put(JSONObject()
                     .put("symbol", symbol).put("qty", qty).put("entry", price)
                     .put("entry_gross", value).put("entry_fee", buyFee)
