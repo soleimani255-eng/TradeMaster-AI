@@ -1,0 +1,63 @@
+package com.trademaster.demo
+
+data class PaperPendingSettlement(
+    val netAmount: Double,
+    val settlesAtMillis: Long,
+    val symbol: String = "",
+    val grossAmount: Double? = null,
+    val fee: Double? = null
+)
+
+data class PaperSettlementSnapshot(
+    val availableCash: Double,
+    val pendingAmount: Double,
+    val settledAmount: Double,
+    val pending: List<PaperPendingSettlement>
+)
+
+/** Pure accounting rules for paper-sale settlement and net realized P&L. */
+internal object PaperLedgerAccounting {
+    fun settle(
+        availableCash: Double,
+        pending: List<PaperPendingSettlement>,
+        nowMillis: Long
+    ): PaperSettlementSnapshot? {
+        if (!availableCash.isFinite() || availableCash < 0.0 || nowMillis < 0L) return null
+        if (pending.any {
+            !it.netAmount.isFinite() || it.netAmount < 0.0 || it.settlesAtMillis <= 0L ||
+                it.grossAmount?.let { amount -> !amount.isFinite() || amount < 0.0 } == true ||
+                it.fee?.let { amount -> !amount.isFinite() || amount < 0.0 } == true
+        }) return null
+
+        var cash = availableCash
+        var settled = 0.0
+        val stillPending = mutableListOf<PaperPendingSettlement>()
+        pending.forEach { item ->
+            if (item.settlesAtMillis <= nowMillis) {
+                cash += item.netAmount
+                settled += item.netAmount
+            } else {
+                stillPending += item
+            }
+        }
+        if (!cash.isFinite() || !settled.isFinite()) return null
+        val pendingAmount = stillPending.sumOf { it.netAmount }
+        if (!pendingAmount.isFinite()) return null
+        return PaperSettlementSnapshot(cash, pendingAmount, settled, stillPending)
+    }
+
+    fun netRealizedPnl(
+        entryGross: Double,
+        entryFee: Double,
+        exitGross: Double,
+        exitFee: Double
+    ): Double? {
+        val values = listOf(entryGross, entryFee, exitGross, exitFee)
+        if (values.any { !it.isFinite() } ||
+            entryGross <= 0.0 || entryFee < 0.0 ||
+            exitGross < 0.0 || exitFee < 0.0 || exitFee > exitGross
+        ) return null
+        val result = (exitGross - exitFee) - (entryGross + entryFee)
+        return result.takeIf { it.isFinite() }
+    }
+}

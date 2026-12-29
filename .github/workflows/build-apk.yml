@@ -52,6 +52,7 @@ on:
       - fix/portfolio-cash-fee-validation
       - hardening/paper-daily-risk-budget
       - hardening/emergency-stop-scan-concurrency
+      - accounting/paper-settlement-and-net-pnl
 
 concurrency:
   group: trademaster-apk-${{ github.ref }}
