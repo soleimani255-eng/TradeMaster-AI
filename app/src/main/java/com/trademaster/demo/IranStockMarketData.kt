@@ -41,6 +41,18 @@ data class IranStockCandle(
     val close: Double,
     val volume: Double
 )
+internal fun isValidIranStockQuote(quote: IranStockQuote): Boolean {
+    if (!quote.insCode.matches(Regex("[0-9]{8,20}"))) return false
+    if (listOf(
+        quote.lastPrice, quote.closingPrice, quote.priceChange,
+        quote.changePercent, quote.value
+    ).any { !it.isFinite() }) return false
+    return quote.lastPrice > 0.0 &&
+        quote.closingPrice > 0.0 &&
+        quote.volume >= 0L &&
+        quote.tradeCount >= 0L &&
+        quote.value >= 0.0
+}
 
 object IranStockMarketData {
     private const val BASE = "https://cdn.tsetmc.com/api"
@@ -195,8 +207,7 @@ object IranStockMarketData {
                     state = item.optJSONObject("instrumentState")?.optString("cEtavalTitle", "")
                         ?.trim().orEmpty().ifBlank { "نامشخص" }
                 )
-                if (!last.isFinite() || !close.isFinite() || last <= 0.0 || close <= 0.0 ||
-                    !percent.isFinite() || quote.volume < 0L || quote.value < 0.0) {
+                if (!isValidIranStockQuote(quote)) {
                     throw IllegalStateException("مقادیر قیمت دریافتی معتبر نیستند.")
                 }
                 mainHandler.post { callback(quote, null) }
