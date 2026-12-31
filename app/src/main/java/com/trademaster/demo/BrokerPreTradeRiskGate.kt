@@ -122,9 +122,7 @@ object BrokerPreTradeRiskGate {
         ) return reject(BrokerOrderRiskReason.STALE_OR_INVALID_QUOTE)
 
         val symbol = intent.symbol.trim().uppercase(Locale.ROOT)
-        if (symbol.isEmpty() || limits.allowedSymbols.none {
-                it.trim().uppercase(Locale.ROOT) == symbol
-            }) return reject(BrokerOrderRiskReason.SYMBOL_NOT_ALLOWED)
+        if (symbol.isEmpty()) return reject(BrokerOrderRiskReason.INVALID_ORDER)
 
         if (!intent.quantity.isFinite() || intent.quantity <= 0.0 ||
             !intent.limitPriceRial.isFinite() || intent.limitPriceRial <= 0.0 ||
@@ -146,17 +144,21 @@ object BrokerPreTradeRiskGate {
             intent.estimatedFeeRial >= gross
         ) return reject(BrokerOrderRiskReason.INVALID_ORDER)
 
+        if (intent.side == BrokerOrderSide.SELL) {
+            return if (intent.quantity <= snapshot.ownedQuantity + 1e-8) approve()
+            else reject(BrokerOrderRiskReason.INSUFFICIENT_HOLDINGS)
+        }
+
+        if (limits.allowedSymbols.none {
+                it.trim().uppercase(Locale.ROOT) == symbol
+            }) return reject(BrokerOrderRiskReason.SYMBOL_NOT_ALLOWED)
+
         if (snapshot.dailyOrderCount >= limits.maxDailyOrders) {
             return reject(BrokerOrderRiskReason.DAILY_ORDER_LIMIT)
         }
         val dailyLossPercent = snapshot.dailyLossRial / snapshot.accountEquityRial * 100.0
         if (!dailyLossPercent.isFinite() || dailyLossPercent >= limits.dailyLossLimitPercent) {
             return reject(BrokerOrderRiskReason.DAILY_LOSS_LIMIT)
-        }
-
-        if (intent.side == BrokerOrderSide.SELL) {
-            return if (intent.quantity <= snapshot.ownedQuantity + 1e-8) approve()
-            else reject(BrokerOrderRiskReason.INSUFFICIENT_HOLDINGS)
         }
 
         val stopLoss = intent.stopLossPriceRial
