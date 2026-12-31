@@ -40,6 +40,7 @@ on:
       - feature/real-market-ai-analysis
       - feature/copy-reports
       - feature/automated-trading-risk-controls
+      - feature/mofid-pretrade-risk-gate
       - fix/automated-trading-percent-labels
       - fix/bottom-navigation-and-back-behavior
       - fix/iran-stock-history-freshness
