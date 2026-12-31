@@ -91,6 +91,20 @@ internal fun portfolioSummaryHasFiniteValues(summary: IranPortfolioSummary): Boo
     }
 }
 
+internal fun portfolioSummaryReconciles(summary: IranPortfolioSummary): Boolean {
+    if (!portfolioSummaryHasFiniteValues(summary)) return false
+    fun matches(actual: Double, expected: Double): Boolean {
+        if (!actual.isFinite() || !expected.isFinite()) return false
+        val difference = kotlin.math.abs(actual - expected)
+        if (!difference.isFinite()) return false
+        val tolerance = maxOf(0.01, maxOf(kotlin.math.abs(actual), kotlin.math.abs(expected)) * 1e-9)
+        return difference <= tolerance
+    }
+    return matches(summary.totalAssets, summary.cash + summary.holdingsValue) &&
+        matches(summary.totalPnl, summary.realizedPnl + summary.unrealizedPnl) &&
+        matches(summary.totalAssets, summary.netContributions + summary.totalPnl)
+}
+
 object IranPortfolioManager {
     private const val PREFS = "iran_portfolio_v1"
     private const val TRANSACTIONS = "transactions"
@@ -375,6 +389,9 @@ class IranPortfolioScreen(
             summary.cash / summary.totalAssets * 100.0 else 0.0
         val performanceText = "وجه نقد: ${IranStockMarketData.formatRial(summary.cash)} ریال (${String.format(Locale.US, "%.1f", cashAllocation)}٪)\nارزش روز دارایی‌ها: ${IranStockMarketData.formatRial(summary.holdingsValue)} ریال\nارزش کل پرتفوی: ${IranStockMarketData.formatRial(summary.totalAssets)} ریال\nسود/زیان تحقق‌یافته: ${IranStockMarketData.formatRial(summary.realizedPnl)} ریال\nسود/زیان تحقق‌نیافته: ${IranStockMarketData.formatRial(summary.unrealizedPnl)} ریال\nسود/زیان کل: ${IranStockMarketData.formatRial(summary.totalPnl)} ریال\nمجموع کارمزدهای ثبت‌شده: ${IranStockMarketData.formatRial(summary.totalFees)} ریال\nخالص سرمایه واردشده: ${IranStockMarketData.formatRial(summary.netContributions)} ریال\nبازده تقریبی نسبت به خالص سرمایه واردشده: $returnText"
         addText(performanceText)
+        if (!portfolioSummaryReconciles(summary)) {
+            addText("هشدار تطبیق مالی: جمع وجه نقد و ارزش دارایی‌ها با سرمایه خالص و سود/زیان ثبت‌شده هم‌خوانی ندارد. تا بررسی سوابق، به ارقام این پرتفوی به‌عنوان گزارش قطعی اتکا نکنید.", 13f, true)
+        }
         addText("بازده بالا یک شاخص ساده بر پایه خالص واریزی‌هاست؛ بازده زمان‌وزن یا محاسبه رسمی عملکرد سرمایه‌گذاری نیست.", 11f)
         ReportCopy.addCopyButton(context, root, { "خلاصه پرتفوی\n$performanceText" })
         addText("دارایی‌ها", 18f, true)
