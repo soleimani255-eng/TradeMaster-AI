@@ -16,6 +16,21 @@ import java.util.Locale
 enum class IranAssetType { STOCK, FUND }
 enum class IranPortfolioAction { BUY, SELL, DEPOSIT, WITHDRAW }
 
+internal fun portfolioTransactionIsValid(tx: IranPortfolioTransaction): Boolean {
+    if (tx.id <= 0L || tx.timestamp <= 0L || !tx.fee.isFinite() || tx.fee < 0.0) return false
+    return when (tx.action) {
+        IranPortfolioAction.DEPOSIT, IranPortfolioAction.WITHDRAW ->
+            tx.price.isFinite() && tx.price > 0.0 && tx.fee.isFinite() && tx.fee < tx.price
+        IranPortfolioAction.BUY, IranPortfolioAction.SELL -> {
+            val gross = tx.quantity * tx.price
+            tx.assetType != null && tx.symbol.trim().isNotEmpty() &&
+                tx.quantity.isFinite() && tx.quantity > 0.0 &&
+                tx.price.isFinite() && tx.price > 0.0 && gross.isFinite() &&
+                (tx.action != IranPortfolioAction.SELL || tx.fee < gross)
+        }
+    }
+}
+
 internal fun portfolioFeeIsValid(action: IranPortfolioAction, amount: Double, fee: Double): Boolean {
     if (!amount.isFinite() || amount <= 0.0 || !fee.isFinite() || fee < 0.0) return false
     return (action != IranPortfolioAction.DEPOSIT && action != IranPortfolioAction.SELL) || fee < amount
@@ -100,29 +115,42 @@ object IranPortfolioManager {
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
+    private fun parsePortfolioTransaction(item: JSONObject): IranPortfolioTransaction? = try {
+        IranPortfolioTransaction(
+            id = item.getLong("id"),
+            action = IranPortfolioAction.valueOf(item.getString("action")),
+            assetType = item.optString("assetType").takeIf { it.isNotBlank() && it != "null" }
+                ?.let { IranAssetType.valueOf(it) },
+            symbol = item.optString("symbol", ""),
+            quantity = item.optDouble("quantity", 0.0),
+            price = item.optDouble("price", 0.0),
+            fee = item.optDouble("fee", 0.0),
+            timestamp = item.optLong("timestamp", 0L)
+        ).takeIf(::portfolioTransactionIsValid)
+    } catch (_: Exception) { null }
+
+    private fun readTransactionArray(context: Context): JSONArray? = try {
+        JSONArray(prefs(context).getString(TRANSACTIONS, "[]"))
+    } catch (_: Exception) { null }
+
     private fun readTransactions(context: Context): MutableList<IranPortfolioTransaction> {
-        val array = try { JSONArray(prefs(context).getString(TRANSACTIONS, "[]")) }
-        catch (_: Exception) { JSONArray() }
+        val array = readTransactionArray(context) ?: return mutableListOf()
         val result = mutableListOf<IranPortfolioTransaction>()
         for (i in 0 until array.length()) {
             val item = array.optJSONObject(i) ?: continue
-            try {
-                result.add(
-                    IranPortfolioTransaction(
-                        id = item.getLong("id"),
-                        action = IranPortfolioAction.valueOf(item.getString("action")),
-                        assetType = item.optString("assetType").takeIf { it.isNotBlank() && it != "null" }
-                            ?.let { IranAssetType.valueOf(it) },
-                        symbol = item.optString("symbol", ""),
-                        quantity = item.optDouble("quantity", 0.0),
-                        price = item.optDouble("price", 0.0),
-                        fee = item.optDouble("fee", 0.0),
-                        timestamp = item.optLong("timestamp", 0L)
-                    )
-                )
-            } catch (_: Exception) { }
+            parsePortfolioTransaction(item)?.let(result::add)
         }
         return result.sortedBy { it.timestamp }.toMutableList()
+    }
+
+    fun transactionIntegrityIssueCount(context: Context): Int {
+        val array = readTransactionArray(context) ?: return 1
+        var invalid = 0
+        for (i in 0 until array.length()) {
+            val item = array.optJSONObject(i)
+            if (item == null || parsePortfolioTransaction(item) == null) invalid++
+        }
+        return invalid
     }
 
     private fun saveTransactions(context: Context, items: List<IranPortfolioTransaction>): Boolean {
@@ -404,6 +432,10 @@ class IranPortfolioScreen(
                 "زمان ثبت قیمت: ${IranDateFormatter.format(context, it)}"
             } ?: "زمان ثبت قیمت: نامشخص"
             addText("${item.symbol} | $type\nتعداد: ${item.quantity}\nمیانگین بهای تمام‌شده: ${IranStockMarketData.formatRial(item.averageCost)} ریال\n$priceLabel: ${IranStockMarketData.formatRial(item.lastPrice)} ریال\n$priceTime\nارزش محاسباتی: ${IranStockMarketData.formatRial(item.marketValue)} ریال | سهم از پرتفوی: ${String.format(Locale.US, "%.1f", item.allocationPercent)}٪\nسود/زیان محاسباتی: ${IranStockMarketData.formatRial(item.unrealizedPnl)} ریال")
+        }
+        val integrityIssues = IranPortfolioManager.transactionIntegrityIssueCount(context)
+        if (integrityIssues > 0) {
+            addText("هشدار یکپارچگی سوابق: $integrityIssues ردیف تراکنش نامعتبر یا ناخوانا شناسایی شد. این ردیف‌ها در محاسبات لحاظ نشده‌اند؛ داده اصلی حذف یا بازنویسی نشده است. پیش از اتکا به سود و زیان، سوابق را بررسی و از داده‌ها نسخه پشتیبان تهیه کنید.", 13f, true)
         }
         addText("تاریخچه تراکنش‌ها", 18f, true)
         val recent = IranPortfolioManager.recentTransactions(context, 10)

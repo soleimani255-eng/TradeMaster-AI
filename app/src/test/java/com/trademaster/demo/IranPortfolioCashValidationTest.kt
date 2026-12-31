@@ -87,4 +87,25 @@ class IranPortfolioCashValidationTest {
         )
         assertFalse(portfolioSummaryHasFiniteValues(summary))
     }
+    @Test
+    fun transactionIntegrityRejectsMalformedFinancialRecords() {
+        val validBuy = IranPortfolioTransaction(1L, IranPortfolioAction.BUY, IranAssetType.STOCK, "فولاد", 10.0, 100.0, 0.0, 1000L)
+        assertTrue(portfolioTransactionIsValid(validBuy))
+        assertFalse(portfolioTransactionIsValid(validBuy.copy(id = 0L)))
+        assertFalse(portfolioTransactionIsValid(validBuy.copy(timestamp = 0L)))
+        assertFalse(portfolioTransactionIsValid(validBuy.copy(quantity = Double.NaN)))
+        assertFalse(portfolioTransactionIsValid(validBuy.copy(price = Double.POSITIVE_INFINITY)))
+        assertFalse(portfolioTransactionIsValid(validBuy.copy(assetType = null)))
+        assertFalse(portfolioTransactionIsValid(validBuy.copy(symbol = " ")))
+    }
+
+    @Test
+    fun transactionIntegrityRejectsInvalidCashAndSaleFees() {
+        val deposit = IranPortfolioTransaction(2L, IranPortfolioAction.DEPOSIT, null, "", 0.0, 100.0, 100.0, 1000L)
+        val sale = IranPortfolioTransaction(3L, IranPortfolioAction.SELL, IranAssetType.STOCK, "فولاد", 1.0, 100.0, 101.0, 1000L)
+        assertFalse(portfolioTransactionIsValid(deposit))
+        assertFalse(portfolioTransactionIsValid(sale))
+        assertTrue(portfolioTransactionIsValid(deposit.copy(fee = 1.0)))
+    }
+
 }
