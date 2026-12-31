@@ -128,6 +128,16 @@ class BrokerPreTradeRiskGateTest {
         ).approved)
     }
 
+    @Test fun riskReducingSellIsNotBlockedByBuyOnlyCapsOrAllowlist() {
+        val sell = buy().copy(side = BrokerOrderSide.SELL, symbol = "نماد قدیمی")
+        val constrained = snapshot(
+            dailyLossRial = 2_000_000.0,
+            dailyOrderCount = 8,
+            ownedQuantity = 1_000.0
+        )
+        assertTrue(BrokerPreTradeRiskGate.evaluate(sell, constrained, limits).approved)
+    }
+
     @Test fun malformedLimitsAndAccountSnapshotsAreRejected() {
         assertEquals(BrokerOrderRiskReason.INVALID_LIMITS,
             BrokerPreTradeRiskGate.evaluate(buy(), snapshot(), limits.copy(maxSymbolExposurePercent = 70.0)).reason)
