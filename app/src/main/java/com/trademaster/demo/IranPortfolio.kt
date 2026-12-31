@@ -94,8 +94,11 @@ internal fun portfolioSummaryHasFiniteValues(summary: IranPortfolioSummary): Boo
 internal fun portfolioSummaryReconciles(summary: IranPortfolioSummary): Boolean {
     if (!portfolioSummaryHasFiniteValues(summary)) return false
     fun matches(actual: Double, expected: Double): Boolean {
+        if (!actual.isFinite() || !expected.isFinite()) return false
+        val difference = kotlin.math.abs(actual - expected)
+        if (!difference.isFinite()) return false
         val tolerance = maxOf(0.01, maxOf(kotlin.math.abs(actual), kotlin.math.abs(expected)) * 1e-9)
-        return kotlin.math.abs(actual - expected) <= tolerance
+        return difference <= tolerance
     }
     return matches(summary.totalAssets, summary.cash + summary.holdingsValue) &&
         matches(summary.totalPnl, summary.realizedPnl + summary.unrealizedPnl) &&
