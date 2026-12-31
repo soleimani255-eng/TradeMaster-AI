@@ -50,7 +50,8 @@ on:
       - feature/iran-stock-paper-autopilot
       - hardening/apk-signature-verification-stack
       - fix/portfolio-cash-fee-validation
-      - hardening/paper-daily-risk-budget\n      - hardening/portfolio-transaction-corruption-warning
+      - hardening/paper-daily-risk-budget
+      - hardening/portfolio-transaction-corruption-warning
 
 concurrency:
   group: trademaster-apk-${{ github.ref }}
