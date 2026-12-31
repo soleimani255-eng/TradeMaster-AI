@@ -139,4 +139,21 @@ class IranPortfolioCashValidationTest {
         assertTrue(portfolioSummaryReconciles(summary))
     }
 
+    @Test
+    fun summaryReconciliationRejectsOverflowedDerivedTotals() {
+        val summary = IranPortfolioSummary(
+            cash = Double.MAX_VALUE,
+            holdingsValue = Double.MAX_VALUE,
+            totalAssets = Double.MAX_VALUE,
+            realizedPnl = 0.0,
+            unrealizedPnl = 0.0,
+            totalFees = 0.0,
+            netContributions = Double.MAX_VALUE,
+            totalPnl = 0.0,
+            returnPercent = null,
+            holdings = emptyList()
+        )
+        assertFalse(portfolioSummaryReconciles(summary))
+    }
+
 }
