@@ -87,4 +87,56 @@ class IranPortfolioCashValidationTest {
         )
         assertFalse(portfolioSummaryHasFiniteValues(summary))
     }
+    @Test
+    fun summaryReconciliationAcceptsConsistentLedger() {
+        val summary = IranPortfolioSummary(
+            cash = 900.0,
+            holdingsValue = 200.0,
+            totalAssets = 1100.0,
+            realizedPnl = 50.0,
+            unrealizedPnl = 50.0,
+            totalFees = 0.0,
+            netContributions = 1000.0,
+            totalPnl = 100.0,
+            returnPercent = 10.0,
+            holdings = emptyList()
+        )
+        assertTrue(portfolioSummaryReconciles(summary))
+    }
+
+    @Test
+    fun summaryReconciliationRejectsInconsistentTotals() {
+        val summary = IranPortfolioSummary(
+            cash = 900.0,
+            holdingsValue = 200.0,
+            totalAssets = 1200.0,
+            realizedPnl = 50.0,
+            unrealizedPnl = 50.0,
+            totalFees = 0.0,
+            netContributions = 1000.0,
+            totalPnl = 100.0,
+            returnPercent = 10.0,
+            holdings = emptyList()
+        )
+        assertFalse(portfolioSummaryReconciles(summary))
+        assertFalse(portfolioSummaryReconciles(summary.copy(totalAssets = 1100.0, totalPnl = 90.0)))
+    }
+
+    @Test
+    fun summaryReconciliationAllowsSmallFloatingPointNoise() {
+        val summary = IranPortfolioSummary(
+            cash = 900.0,
+            holdingsValue = 200.0,
+            totalAssets = 1100.005,
+            realizedPnl = 50.0,
+            unrealizedPnl = 50.0,
+            totalFees = 0.0,
+            netContributions = 1000.0,
+            totalPnl = 100.0,
+            returnPercent = 10.0,
+            holdings = emptyList()
+        )
+        assertTrue(portfolioSummaryReconciles(summary))
+    }
+
 }
