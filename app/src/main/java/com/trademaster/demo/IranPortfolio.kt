@@ -21,11 +21,13 @@ internal fun portfolioTransactionIsValid(tx: IranPortfolioTransaction): Boolean 
     return when (tx.action) {
         IranPortfolioAction.DEPOSIT, IranPortfolioAction.WITHDRAW ->
             tx.price.isFinite() && tx.price > 0.0 && tx.fee.isFinite() && tx.fee < tx.price
-        IranPortfolioAction.BUY, IranPortfolioAction.SELL ->
+        IranPortfolioAction.BUY, IranPortfolioAction.SELL -> {
+            val gross = tx.quantity * tx.price
             tx.assetType != null && tx.symbol.trim().isNotEmpty() &&
                 tx.quantity.isFinite() && tx.quantity > 0.0 &&
-                tx.price.isFinite() && tx.price > 0.0 &&
-                (tx.action != IranPortfolioAction.SELL || tx.fee < tx.quantity * tx.price)
+                tx.price.isFinite() && tx.price > 0.0 && gross.isFinite() &&
+                (tx.action != IranPortfolioAction.SELL || tx.fee < gross)
+        }
     }
 }
 
