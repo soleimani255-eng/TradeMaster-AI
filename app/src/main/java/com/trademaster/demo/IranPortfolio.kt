@@ -433,7 +433,11 @@ class IranPortfolioScreen(
             } ?: "زمان ثبت قیمت: نامشخص"
             addText("${item.symbol} | $type\nتعداد: ${item.quantity}\nمیانگین بهای تمام‌شده: ${IranStockMarketData.formatRial(item.averageCost)} ریال\n$priceLabel: ${IranStockMarketData.formatRial(item.lastPrice)} ریال\n$priceTime\nارزش محاسباتی: ${IranStockMarketData.formatRial(item.marketValue)} ریال | سهم از پرتفوی: ${String.format(Locale.US, "%.1f", item.allocationPercent)}٪\nسود/زیان محاسباتی: ${IranStockMarketData.formatRial(item.unrealizedPnl)} ریال")
         }
-        val integrityIssues = IranPortfolioManager.transactionIntegrityIssueCount(context)\n        if (integrityIssues > 0) {\n            addText("هشدار یکپارچگی سوابق: $integrityIssues ردیف تراکنش نامعتبر یا ناخوانا شناسایی شد. این ردیف‌ها در محاسبات لحاظ نشده‌اند؛ داده اصلی حذف یا بازنویسی نشده است. پیش از اتکا به سود و زیان، سوابق را بررسی و از داده‌ها نسخه پشتیبان تهیه کنید.", 13f, true)\n        }\n        addText("تاریخچه تراکنش‌ها", 18f, true)
+        val integrityIssues = IranPortfolioManager.transactionIntegrityIssueCount(context)
+        if (integrityIssues > 0) {
+            addText("هشدار یکپارچگی سوابق: $integrityIssues ردیف تراکنش نامعتبر یا ناخوانا شناسایی شد. این ردیف‌ها در محاسبات لحاظ نشده‌اند؛ داده اصلی حذف یا بازنویسی نشده است. پیش از اتکا به سود و زیان، سوابق را بررسی و از داده‌ها نسخه پشتیبان تهیه کنید.", 13f, true)
+        }
+        addText("تاریخچه تراکنش‌ها", 18f, true)
         val recent = IranPortfolioManager.recentTransactions(context, 10)
         if (recent.isEmpty()) {
             addText("هنوز تراکنشی برای نمایش وجود ندارد.", 12f)
