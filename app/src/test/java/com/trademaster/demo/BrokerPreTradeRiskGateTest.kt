@@ -115,7 +115,7 @@ class BrokerPreTradeRiskGateTest {
             ).reason)
         assertEquals(BrokerOrderRiskReason.ORDER_VALUE_LIMIT,
             BrokerPreTradeRiskGate.evaluate(
-                buy(quantity = 25_000.0), snapshot(), limits.copy(maxOrderValueRial = 10_000_000.0)
+                buy(quantity = 25_000.0, stop = 999.0), snapshot(), limits.copy(maxOrderValueRial = 10_000_000.0)
             ).reason)
     }
 
