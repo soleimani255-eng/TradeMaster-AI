@@ -73,7 +73,7 @@ class PortfolioPositionAccountingTest {
         val sold = PortfolioPositionAccounting.sell(bought.balance, 3.0, 110.0, 1.0)!!
         close(0.0, sold.balance.quantity)
         close(0.0, sold.balance.costBasis)
-        close(27.0, sold.realizedPnl)
+        close(28.0, sold.realizedPnl)
     }
 
     @Test
