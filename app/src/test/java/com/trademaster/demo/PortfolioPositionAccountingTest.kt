@@ -35,7 +35,7 @@ class PortfolioPositionAccountingTest {
         close(6.0, sold.balance.quantity)
         close(606.0, sold.balance.costBasis)
         close(101.0, sold.balance.averageCost)
-        close(115.0, sold.realizedPnl)
+        close(111.0, sold.realizedPnl)
     }
 
     @Test
@@ -61,7 +61,7 @@ class PortfolioPositionAccountingTest {
         close(5.0 * 130.0 - 5.0 - 5.0 * 111.0, firstSell.realizedPnl)
         close(7.0 * 110.0 - 7.0 - 7.0 * 111.0, secondSell.realizedPnl)
         close(8.0 * 140.0 - 8.0 - 8.0 * 111.0, finalSell.realizedPnl)
-        close(5.0 * 130.0 - 5.0 + 7.0 * 110.0 - 7.0 + 8.0 * 140.0 - 8.0 - 2_230.0,
+        close(5.0 * 130.0 - 5.0 + 7.0 * 110.0 - 7.0 + 8.0 * 140.0 - 8.0 - 2_220.0,
             firstSell.realizedPnl + secondSell.realizedPnl + finalSell.realizedPnl)
     }
 
