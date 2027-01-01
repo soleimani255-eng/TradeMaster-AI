@@ -82,6 +82,7 @@ class PortfolioPositionAccountingTest {
         assertNull(PortfolioPositionAccounting.buy(PortfolioPositionBalance(), 1.0, 100.0, Double.NaN))
         val bought = PortfolioPositionAccounting.buy(PortfolioPositionBalance(), 2.0, 100.0, 1.0)!!
         assertNull(PortfolioPositionAccounting.sell(bought.balance, 3.0, 120.0, 1.0))
+        assertNull(PortfolioPositionAccounting.sell(bought.balance, 2.0 + 1e-9, 120.0, 1.0))
         assertNull(PortfolioPositionAccounting.sell(bought.balance, 1.0, 120.0, 120.0))
     }
 
