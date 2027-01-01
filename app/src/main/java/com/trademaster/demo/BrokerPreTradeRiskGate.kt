@@ -144,8 +144,16 @@ object BrokerPreTradeRiskGate {
             intent.estimatedFeeRial >= gross
         ) return reject(BrokerOrderRiskReason.INVALID_ORDER)
 
+        // These operational limits apply to every order, including risk-reducing sells.
+        if (snapshot.dailyOrderCount >= limits.maxDailyOrders) {
+            return reject(BrokerOrderRiskReason.DAILY_ORDER_LIMIT)
+        }
+        if (gross > limits.maxOrderValueRial) {
+            return reject(BrokerOrderRiskReason.ORDER_VALUE_LIMIT)
+        }
+
         if (intent.side == BrokerOrderSide.SELL) {
-            return if (intent.quantity <= snapshot.ownedQuantity + 1e-8) approve()
+            return if (intent.quantity <= snapshot.ownedQuantity) approve()
             else reject(BrokerOrderRiskReason.INSUFFICIENT_HOLDINGS)
         }
 
@@ -153,9 +161,6 @@ object BrokerPreTradeRiskGate {
                 it.trim().uppercase(Locale.ROOT) == symbol
             }) return reject(BrokerOrderRiskReason.SYMBOL_NOT_ALLOWED)
 
-        if (snapshot.dailyOrderCount >= limits.maxDailyOrders) {
-            return reject(BrokerOrderRiskReason.DAILY_ORDER_LIMIT)
-        }
         val dailyLossPercent = snapshot.dailyLossRial / snapshot.accountEquityRial * 100.0
         if (!dailyLossPercent.isFinite() || dailyLossPercent >= limits.dailyLossLimitPercent) {
             return reject(BrokerOrderRiskReason.DAILY_LOSS_LIMIT)
@@ -196,9 +201,6 @@ object BrokerPreTradeRiskGate {
             snapshot.openPositionCount >= limits.maxConcurrentPositions
         ) return reject(BrokerOrderRiskReason.POSITION_COUNT_LIMIT)
 
-        if (gross > limits.maxOrderValueRial) {
-            return reject(BrokerOrderRiskReason.ORDER_VALUE_LIMIT)
-        }
         return approve()
     }
 }
