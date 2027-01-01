@@ -250,8 +250,7 @@ object IranPortfolioManager {
         context: Context,
         transactions: List<IranPortfolioTransaction>
     ): IranPortfolioSummary {
-        data class Position(var quantity: Double = 0.0, var cost: Double = 0.0)
-        val positions = linkedMapOf<String, Pair<IranAssetType, Position>>()
+        val positions = linkedMapOf<String, Pair<IranAssetType, PortfolioPositionBalance>>()
         var cash = 0.0
         var realized = 0.0
         var totalFees = 0.0
@@ -270,23 +269,21 @@ object IranPortfolioManager {
                 IranPortfolioAction.BUY -> {
                     val type = tx.assetType ?: continue
                     val key = "${type.name}:${tx.symbol}"
-                    val position = positions.getOrPut(key) { type to Position() }.second
-                    val totalCost = tx.quantity * tx.price + tx.fee
-                    position.quantity += tx.quantity
-                    position.cost += totalCost
-                    cash -= totalCost
+                    val current = positions[key]?.second ?: PortfolioPositionBalance()
+                    val update = PortfolioPositionAccounting.buy(current, tx.quantity, tx.price, tx.fee)
+                        ?: continue
+                    positions[key] = type to update.balance
+                    cash -= tx.quantity * tx.price + tx.fee
                 }
                 IranPortfolioAction.SELL -> {
                     val type = tx.assetType ?: continue
                     val key = "${type.name}:${tx.symbol}"
-                    val position = positions[key]?.second ?: continue
-                    if (position.quantity <= 0.0) continue
-                    val sold = tx.quantity.coerceAtMost(position.quantity)
-                    val average = position.cost / position.quantity
-                    realized += sold * tx.price - tx.fee - sold * average
-                    position.quantity -= sold
-                    position.cost -= sold * average
-                    cash += sold * tx.price - tx.fee
+                    val current = positions[key]?.second ?: continue
+                    val update = PortfolioPositionAccounting.sell(current, tx.quantity, tx.price, tx.fee)
+                        ?: continue
+                    positions[key] = type to update.balance
+                    realized += update.realizedPnl
+                    cash += tx.quantity * tx.price - tx.fee
                 }
             }
         }
@@ -301,7 +298,7 @@ object IranPortfolioManager {
             val (type, position) = pair
             if (position.quantity <= 0.0000001) return@forEach
             val symbol = key.substringAfter(':')
-            val average = if (position.quantity > 0.0) position.cost / position.quantity else 0.0
+            val average = position.averageCost
             val last = prices.optDouble(key, average)
             val updatedAt = priceTimestamps.optLong(key, 0L).takeIf { it > 0L }
             val holding = IranPortfolioHolding(
