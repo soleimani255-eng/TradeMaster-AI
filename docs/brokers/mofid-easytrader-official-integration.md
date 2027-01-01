@@ -27,6 +27,10 @@ Before implementing a live adapter, obtain written confirmation from Mofid suppo
 
 Do not infer production endpoints or authentication rules from browser traffic, reverse-engineered clients, unofficial SDKs, or copied session tokens.
 
+## Iranian market regulatory gate
+
+Broker API availability alone is not permission to run an automated strategy. Before any live automation is enabled, obtain current written confirmation from Mofid and, where applicable, the relevant market authority that the proposed customer-side algorithmic activity and each order workflow are permitted for this account and instrument. The official EasyTrader channel has previously reproduced a market-supervision notice restricting algorithmic trading and splitting large orders on the sell side; because that notice is historical, its present scope and any later amendments must be verified rather than assumed. If the current rules prohibit the intended workflow, keep live automation disabled and limit the product to permitted analysis, alerts, and user-directed manual orders.
+
 ## Planned implementation phases
 
 ### Phase 0 — official access discovery
