@@ -2,6 +2,7 @@
 name: Build TradeMaster AI APK
 # Trigger rebuild after splash theme attribute fix
 # Includes clean Iranian portfolio integration validation.
+# Includes deterministic Mofid pre-trade risk gate regression coverage.
 # Isolated real-market AI feature branch uses Firebase App Check Debug provider for validation only.
 
 on:
@@ -40,6 +41,7 @@ on:
       - feature/real-market-ai-analysis
       - feature/copy-reports
       - feature/automated-trading-risk-controls
+      - feature/mofid-pretrade-risk-gate
       - fix/automated-trading-percent-labels
       - fix/bottom-navigation-and-back-behavior
       - fix/iran-stock-history-freshness
