@@ -138,6 +138,26 @@ class BrokerPreTradeRiskGateTest {
         assertTrue(BrokerPreTradeRiskGate.evaluate(sell, constrained, limits).approved)
     }
 
+    @Test fun sellOrdersAlsoRespectDailyCountAndOrderValueCaps() {
+        val sell = buy().copy(side = BrokerOrderSide.SELL, stopLossPriceRial = null)
+        assertEquals(BrokerOrderRiskReason.DAILY_ORDER_LIMIT,
+            BrokerPreTradeRiskGate.evaluate(
+                sell, snapshot(ownedQuantity = 1_000.0, dailyOrderCount = 8), limits
+            ).reason)
+        assertEquals(BrokerOrderRiskReason.ORDER_VALUE_LIMIT,
+            BrokerPreTradeRiskGate.evaluate(
+                sell, snapshot(ownedQuantity = 1_000.0), limits.copy(maxOrderValueRial = 500_000.0)
+            ).reason)
+    }
+
+    @Test fun sellCannotExceedOwnedQuantityEvenByFractionalTolerance() {
+        val sell = buy(quantity = 1_000.000000001).copy(side = BrokerOrderSide.SELL)
+        assertEquals(BrokerOrderRiskReason.INSUFFICIENT_HOLDINGS,
+            BrokerPreTradeRiskGate.evaluate(
+                sell, snapshot(ownedQuantity = 1_000.0), limits
+            ).reason)
+    }
+
     @Test fun malformedLimitsAndAccountSnapshotsAreRejected() {
         assertEquals(BrokerOrderRiskReason.INVALID_LIMITS,
             BrokerPreTradeRiskGate.evaluate(buy(), snapshot(), limits.copy(maxSymbolExposurePercent = 70.0)).reason)
