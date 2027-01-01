@@ -132,7 +132,6 @@ class BrokerPreTradeRiskGateTest {
         val sell = buy().copy(side = BrokerOrderSide.SELL, symbol = "نماد قدیمی")
         val constrained = snapshot(
             dailyLossRial = 2_000_000.0,
-            dailyOrderCount = 8,
             ownedQuantity = 1_000.0
         )
         assertTrue(BrokerPreTradeRiskGate.evaluate(sell, constrained, limits).approved)
