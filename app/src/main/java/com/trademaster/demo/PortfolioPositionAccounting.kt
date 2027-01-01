@@ -53,12 +53,12 @@ internal object PortfolioPositionAccounting {
         if (!isValidBalance(current) ||
             current.quantity <= 0.0 ||
             !quantity.isFinite() || quantity <= 0.0 ||
-            quantity > current.quantity + 1e-8 ||
+            quantity > current.quantity ||
             !price.isFinite() || price <= 0.0 ||
             !fee.isFinite() || fee < 0.0
         ) return null
 
-        val sold = quantity.coerceAtMost(current.quantity)
+        val sold = quantity
         val gross = sold * price
         if (!gross.isFinite() || fee >= gross) return null
 
@@ -67,7 +67,7 @@ internal object PortfolioPositionAccounting {
         val netProceeds = gross - fee
         val realized = netProceeds - removedCost
         val remainingQuantity = (current.quantity - sold).coerceAtLeast(0.0)
-        val remainingCost = if (remainingQuantity <= 1e-8) 0.0
+        val remainingCost = if (remainingQuantity == 0.0) 0.0
             else (current.costBasis - removedCost).coerceAtLeast(0.0)
 
         if (!averageCost.isFinite() || !removedCost.isFinite() ||
